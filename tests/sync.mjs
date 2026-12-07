@@ -28,6 +28,12 @@ try {
   await store1.add({id:'first',text:'Private task',category:'Personal'});
   await waitFor(()=>seen.some(t=>t.id==='first'));
   assert.equal(seen[0].text,'Private task');
+  const createdBefore=(await sdk.getDoc(sdk.doc(a1,alicePath))).data().createdAt;
+  await createTaskTransport(a1,sdk).edit('alice','first','Edited from device 1','Work');
+  await waitFor(()=>seen.some(t=>t.id==='first'&&t.text==='Edited from device 1'&&t.category==='Work'));
+  const afterEdit=(await sdk.getDoc(sdk.doc(a2,alicePath))).data();
+  assert.equal(afterEdit.done,false);assert.ok(afterEdit.createdAt.isEqual(createdBefore));
+  await assertFails(createTaskTransport(b,sdk).edit('alice','first','Unauthorized edit','Work'));
   await assertFails(sdk.getDoc(sdk.doc(b,alicePath)));
   await assertFails(sdk.getDocs(sdk.collection(b,'users','alice','tasks')));
   await assertFails(sdk.setDoc(sdk.doc(b,alicePath),valid));

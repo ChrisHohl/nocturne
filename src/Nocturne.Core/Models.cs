@@ -4,6 +4,7 @@ public sealed record Account(string Uid, string DisplayName, bool IsAnonymous = 
 public sealed record TodoItem(string Id, string Text, string Category, bool Done, long? CreatedAt = null);
 public sealed record CloudSnapshot(long Epoch, TodoItem[] Items, bool FromCache, bool HasPendingWrites = false);
 public enum TaskFilter { All, Active, Completed }
+public enum TaskSort { Oldest, Newest, Alphabetical }
 
 public interface ITaskBackend
 {
@@ -13,6 +14,7 @@ public interface ITaskBackend
     Task StopAsync();
     Task AddAsync(string uid, TodoItem item);
     Task ToggleAsync(string uid, string id, bool done);
+    Task EditAsync(string uid, string id, string text, string category);
     Task DeleteAsync(string uid, string id);
     Task DeleteBatchAsync(string uid, string[] ids);
     Task ImportBatchAsync(string uid, TodoItem[] items);

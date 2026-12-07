@@ -15,6 +15,17 @@ cloud.Emit([new("a","A","Personal",false,200),new("b","B","Work",true,100)], fal
 Check(session.Items[0].Id == "b" && session.Completed == 1 && session.Percent == 50, "Sorting or stats failed");
 session.SetFilter(TaskFilter.Active);Check(session.Visible.Single().Id=="a", "Active filter failed");
 session.SetFilter(TaskFilter.Completed);Check(session.Visible.Single().Id=="b", "Completed filter failed");
+session.SetFilter(TaskFilter.All);
+session.Search=" a "; Check(session.Visible.Single().Id=="a", "Trimmed case-insensitive search failed");
+session.CategoryFilter="Work"; Check(!session.Visible.Any(), "Search/category combination failed");
+session.Search=""; Check(session.Visible.Single().Id=="b", "Category filter failed");
+session.CategoryFilter="All"; session.Sort=TaskSort.Newest; Check(session.Visible.First().Id=="a", "Newest sorting failed");
+session.Sort=TaskSort.Alphabetical; Check(session.Visible.First().Id=="a", "Alphabetical sorting failed");
+Check(!await session.EditAsync(session.Items[0]," ","Work") && !await session.EditAsync(session.Items[0],new('x',241),"Work")
+    && !await session.EditAsync(session.Items[0],"Name","Admin") && !await session.EditAsync(new("missing","Old","Work",false),"Name","Work"), "Edit validation failed");
+Check(await session.EditAsync(session.Items[0],"  Updated task  ","Personal"), "Edit failed");
+Check(cloud.Edited == ("b","Updated task","Personal"), "Edit did not preserve task identity or normalize text");
+session.ResetView(); Check(!session.HasViewFilters && session.Sort==TaskSort.Oldest && session.Filter==TaskFilter.All, "View reset failed");
 Check(session.ImportCount == 1 && session.CanImport, "Import offer missing");
 await session.ImportAsync();Check(cloud.Imported.Single().Id == TaskSession.ImportId("nocturne-todos-v2:alice","local"), "Import identity changed");
 Check(session.ImportCount==0 && storage.Values.ContainsKey("nocturne-cloud-imported:alice"), "Import marker missing");
@@ -26,6 +37,7 @@ var pending=session.AddAsync("Pending Alice task","Work");Check(session.SyncStat
 await session.SwitchAccountAsync(new("bob","Bob"));cloud.Emit([],false);
 cloud.Hold.SetResult();await pending;cloud.Hold=null;
 Check(session.User!.Uid=="bob" && session.SyncStatus.StartsWith("Synced"), "Old mutation corrupted new session");
+Check(session.Search=="" && session.CategoryFilter=="All", "Account switch retained view filters");
 cloud.EmitAt(oldEpoch,[new("secret","Alice secret","Work",false)]);
 Check(session.Items.Count==0,"Late old-user snapshot leaked tasks");
 await session.SwitchAccountAsync(new("anon","Guest",true));Check(session.User is null,"Anonymous user unlocked tasks");
@@ -41,12 +53,14 @@ sealed class FakeCloud : ITaskBackend {
     public event Action<CloudSnapshot>? Snapshot;
     public event Action<long,string>? Error {add{} remove{}}
     public long Epoch; public TodoItem? Added; public List<TodoItem> Imported=[]; public TaskCompletionSource? Hold;
+    public (string Id,string Text,string Category)? Edited;
     public void Emit(TodoItem[] items,bool cache)=>Snapshot?.Invoke(new(Epoch,items,cache));
     public void EmitAt(long epoch,TodoItem[] items)=>Snapshot?.Invoke(new(epoch,items,false));
     public Task WatchAsync(string uid,long epoch){Epoch=epoch;return Task.CompletedTask;}
     public Task StopAsync()=>Task.CompletedTask;
     public async Task AddAsync(string uid,TodoItem item){Added=item;if(Hold is not null)await Hold.Task;}
     public Task ToggleAsync(string uid,string id,bool done)=>Task.CompletedTask;
+    public Task EditAsync(string uid,string id,string text,string category){Edited=(id,text,category);return Task.CompletedTask;}
     public Task DeleteAsync(string uid,string id)=>Task.CompletedTask;
     public Task DeleteBatchAsync(string uid,string[] ids)=>Task.CompletedTask;
     public Task ImportBatchAsync(string uid,TodoItem[] items){Imported.AddRange(items);return Task.CompletedTask;}

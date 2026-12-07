@@ -30,3 +30,14 @@ h1{font-weight:700;letter-spacing:-1.8px;line-height:1.12}
 .empty{border-radius:18px}.card{border-radius:22px;box-shadow:0 8px 32px #00000020}
 .stat{font-family:inherit;font-weight:700}.stat small{font-family:inherit}
 .bar,.bar span{border-radius:20px}.quote{border-radius:2px}
+
+.task-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.task-tools label,.task-editor label{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:14px;min-width:0}
+.task-search{flex:1 1 160px}.task-tools .category{width:100%;min-height:42px}
+.task-tools input,.task-editor input{width:100%;min-width:0;min-height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#100d29;color:#f3f2ff;font:inherit}
+.view-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;color:var(--muted);margin-top:8px}
+.edit-button{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:7px 10px;font-size:14px}
+.edit-button:hover:not(:disabled){color:var(--cyan);border-color:var(--cyan)}
+.task-editor{display:flex;flex-wrap:wrap;gap:12px;width:100%;padding:12px 0}.task-editor label:first-child{flex:1 1 100%}
+.edit-actions{display:flex;align-items:center;gap:18px;margin-left:auto;align-self:end}.task-editor .add{padding:9px 18px}
+@media(max-width:450px){.task-tools label:not(.task-search){flex:1}.task-search{flex-basis:100%}.task{gap:10px}.edit-button{padding:7px 8px}.delete{padding:7px}}

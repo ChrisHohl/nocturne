@@ -15,6 +15,7 @@ export function createTaskTransport(db, sdk) {
     },
     add: (uid,item) => sdk.setDoc(ref(uid,item.id),data(item)),
     toggle: (uid,id,done) => sdk.updateDoc(ref(uid,id),{done,updatedAt:stamp()}),
+    edit: (uid,id,text,category) => sdk.updateDoc(ref(uid,id),{text,category,updatedAt:stamp()}),
     remove: (uid,id) => sdk.deleteDoc(ref(uid,id)),
     deleteBatch(uid,ids) {const batch=sdk.writeBatch(db);ids.forEach(id=>batch.delete(ref(uid,id)));return batch.commit();},
     importBatch(uid,items) {
@@ -52,6 +53,7 @@ const check=uid=>{if(!auth.currentUser||auth.currentUser.isAnonymous||auth.curre
 export function watch(uid,epoch){stop();check(uid);stopTasks=transport.listen(uid,(items,metadata)=>notify('TasksChanged',{epoch,items,fromCache:metadata.fromCache,hasPendingWrites:metadata.hasPendingWrites}),error=>notify('TasksFailed',epoch,error.code));}
 export function add(uid,item){check(uid);return transport.add(uid,item);}
 export function toggle(uid,id,done){check(uid);return transport.toggle(uid,id,done);}
+export function edit(uid,id,text,category){check(uid);return transport.edit(uid,id,text,category);}
 export function remove(uid,id){check(uid);return transport.remove(uid,id);}
 export function deleteBatch(uid,ids){check(uid);return transport.deleteBatch(uid,ids);}
 export function importBatch(uid,items){check(uid);return transport.importBatch(uid,items);}

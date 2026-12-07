@@ -20,10 +20,29 @@ public sealed class TaskSession : IAsyncDisposable
     public bool Ready { get; private set; }
     public string Message { get; private set; } = "";
     public TaskFilter Filter { get; private set; }
+    public string Search { get; set; } = "";
+    public string CategoryFilter { get; set; } = "All";
+    public TaskSort Sort { get; set; }
     public int Completed => Items.Count(t => t.Done);
     public int Remaining => Items.Count - Completed;
     public int Percent => Items.Count == 0 ? 0 : (int)Math.Round(Completed * 100d / Items.Count, MidpointRounding.AwayFromZero);
-    public IEnumerable<TodoItem> Visible => Items.Where(t => Filter == TaskFilter.All || (Filter == TaskFilter.Completed ? t.Done : !t.Done));
+    public IEnumerable<TodoItem> Visible
+    {
+        get
+        {
+            var matches = Items.Where(t => (Filter == TaskFilter.All || (Filter == TaskFilter.Completed ? t.Done : !t.Done))
+                && (CategoryFilter == "All" || t.Category == CategoryFilter)
+                && t.Text.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
+            return Sort switch
+            {
+                TaskSort.Newest => matches.OrderByDescending(t => t.CreatedAt ?? 0).ThenBy(t => t.Id, StringComparer.Ordinal),
+                TaskSort.Alphabetical => matches.OrderBy(t => t.Text, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Id, StringComparer.Ordinal),
+                _ => matches
+            };
+        }
+    }
+    public bool HasViewFilters => Search.Trim().Length > 0 || CategoryFilter != "All";
+    public void ResetView() { Search = ""; CategoryFilter = "All"; Sort = TaskSort.Oldest; Filter = TaskFilter.All; Notify(); }
     public int ImportCount => localItems.Count;
     public bool CanImport => Ready && !fromCache && !importing && ImportCount > 0;
     public bool CanClear => Ready && pending == 0 && Completed > 0;
@@ -46,6 +65,7 @@ public sealed class TaskSession : IAsyncDisposable
         var version = ++epoch;
         User = user is { IsAnonymous: false } && !string.IsNullOrWhiteSpace(user.Uid) ? user : null;
         Items = []; Ready = false; pending = 0; pendingIds.Clear(); localItems = [];
+        Search = ""; CategoryFilter = "All"; Sort = TaskSort.Oldest;
         Filter = TaskFilter.All; fromCache = true; serverPending = false; importing = false; Message = ""; Notify();
         await backend.StopAsync();
         if (!Current(version)) return;
@@ -84,8 +104,14 @@ public sealed class TaskSession : IAsyncDisposable
         text = text.Trim();
         if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal")) return Task.FromResult(false);
         var task = new TodoItem(Guid.NewGuid().ToString(), text, category, false);
-        Filter = TaskFilter.All;
+        ResetView();
         return MutateAsync(uid => backend.AddAsync(uid, task), task.Id);
+    }
+    public Task<bool> EditAsync(TodoItem item, string text, string category)
+    {
+        text = text.Trim();
+        if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal") || !Items.Any(t => t.Id == item.Id)) return Task.FromResult(false);
+        return MutateAsync(uid => backend.EditAsync(uid, item.Id, text, category), item.Id);
     }
     public Task<bool> ToggleAsync(TodoItem item, bool done) => MutateAsync(uid => backend.ToggleAsync(uid, item.Id, done), item.Id);
     public Task<bool> DeleteAsync(TodoItem item) => MutateAsync(uid => backend.DeleteAsync(uid, item.Id), item.Id);

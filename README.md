@@ -14,6 +14,10 @@ dotnet publish src/Nocturne.Client/Nocturne.Client.csproj -c Release -o artifact
 
 GitHub Pages uses the GitHub Actions source. `.github/workflows/pages.yml` tests the C# core, builds the app, sets the `/nocturne/` base path, and publishes `artifacts/site/wwwroot`. C# source remains in the repository; the browser runs compiled .NET WebAssembly. The initial download is larger than the former plain JavaScript app.
 
+## Task tools
+
+Use **Edit** beside any task to change its name or category; press Enter to save or Escape to cancel. Edits sync across devices and preserve completion and creation time. Search matches task names without case sensitivity and combines with the All/Active/Completed tabs and the Work/Personal category filter. Sort by oldest, newest, or A–Z. These view settings apply to the current session; adding a task resets the view so the new task is visible.
+
 ## Configuration
 
 Edit `src/Nocturne.Client/wwwroot/randomDescriptionOfTheDay.json` to add or change the daily description below the dashboard heading. It is a JSON array: add each description as a quoted string, separated by commas (no comma after the last entry). Push changes to `main` to publish them. Nocturne makes a random selection seeded by the device's local calendar date, so it stays consistent throughout the day and across devices with the same date. An open app refreshes the description within 30 seconds of a date change. Random choices can repeat on consecutive days. Empty entries are ignored; an empty, invalid, or unavailable file falls back to the original description.
