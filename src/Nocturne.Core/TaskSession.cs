@@ -28,7 +28,7 @@ public sealed class TaskSession : IAsyncDisposable
     public bool IsOverdue(TodoItem item) => !item.Daily && !IsDone(item) && item.DueDay is int day && day < today().DayNumber;
     private bool MatchesView(TodoItem item) => Filter switch
     {
-        TaskFilter.MyDay => item.DueDay is null || item.DueDay <= today().DayNumber,
+        TaskFilter.MyDay => !IsDone(item) && (item.DueDay is null || item.DueDay <= today().DayNumber),
         TaskFilter.Upcoming => item.DueDay > today().DayNumber && !IsDone(item),
         TaskFilter.Active => !IsDone(item),
         TaskFilter.Completed => IsDone(item),

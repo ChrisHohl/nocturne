@@ -89,7 +89,15 @@ TodoItem[] scheduled = [
 ];
 cloud.Emit(scheduled,false);
 session.SetFilter(TaskFilter.MyDay);
-Check(session.Visible.Select(t=>t.Id).ToHashSet().SetEquals(["undated","today","overdue","finished-today","daily-started"]),"My day date filtering failed");
+Check(session.Visible.Select(t=>t.Id).ToHashSet().SetEquals(["undated","today","overdue","daily-started"]),"My day date filtering failed");
+foreach (var filter in Enum.GetValues<TaskFilter>())
+{
+    session.SetFilter(filter);
+    var visibleCompleted=session.Visible.Where(session.IsDone).Select(t=>t.Id).ToHashSet();
+    Check(filter is TaskFilter.All or TaskFilter.Completed
+        ? visibleCompleted.SetEquals(["finished-today","finished-future"])
+        : visibleCompleted.Count==0,"Completed tasks appeared in the wrong view: "+filter);
+}
 Check(session.IsOverdue(scheduled[2]) && !session.IsOverdue(scheduled[8]),"Overdue styling included a repeating task");
 session.SetFilter(TaskFilter.Upcoming);
 Check(session.Visible.Select(t=>t.Id).SequenceEqual(["tomorrow","daily-future","later"]),"Upcoming did not exclude completed tasks or sort by date");
