@@ -1,6 +1,20 @@
 using Nocturne.Core;
 
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }
+foreach (var (input, name, isDaily) in new (string,string,bool)[] {
+    ("Water plants daily","Water plants",true), ("DAILY stretch","stretch",true),
+    ("Read every day","Read",true), ("Read EVERY   DAY before bed","Read before bed",true),
+    ("daily Read every day","Read",true), ("daily","",true), ("every day!","",true),
+    ("My dailyplanner","My dailyplanner",false), ("daily-report","daily-report",false),
+    ("notdaily","notdaily",false), ("dailyé","dailyé",false), ("Do it every daylight","Do it every daylight",false),
+    ("🌱 daily","🌱",true), ("<script> daily","<script>",true), ("Walk","Walk",false)
+}) {
+    var parsed=TaskKeywords.Parse(input);
+    Check(parsed.Text==name && parsed.Daily==isDaily,"Keyword parsing failed for: "+input);
+    Check(string.Concat(parsed.Parts.Select(part=>part.Text))==input,"Highlight parts altered input: "+input);
+}
+Check(!TaskKeywords.Parse("Water plants").Daily,"Removing a keyword retained its setting");
+Check(TaskKeywords.Parse("daily Read every day").Settings.Count==1,"Repeated keywords duplicated settings");
 var cloud = new FakeCloud(); var storage = new MemoryStorage();
 var today = new DateOnly(2026,12,9);
 storage.Values["nocturne-todos-v2:alice"] = "[{\"id\":\"local\",\"text\":\"Saved task\",\"category\":\"Work\",\"done\":false}]";

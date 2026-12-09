@@ -1,6 +1,7 @@
 @using System.Text.RegularExpressions
 @using Nocturne.Core
 @using Nocturne.Client.Services
+@using Nocturne.Client.Shared
 @inject FirebaseClient Firebase
 @inject TaskSession Session
 @inject HttpClient Http
@@ -50,11 +51,13 @@
         <div class="eyebrow">@DateTime.Now.ToString("dddd, MMMM d").ToUpperInvariant()</div>
         <h1>Make room for<br/>what matters.</h1><p class="sub">@DailyDescription</p>
         <form class="entry" @onsubmit="AddTask" @onsubmit:preventDefault>
-          <input aria-label="New task" placeholder="What needs to get done?" @bind="newTask" @bind:event="oninput" maxlength="240" required autocomplete="off" disabled="@(!Session.Ready)"/>
+          <TaskKeywordInput @bind-Value="newTask" Disabled="@(!Session.Ready)" />
           <select class="category" aria-label="Task category" @bind="category" disabled="@(!Session.Ready)"><option>Personal</option><option>Work</option></select>
           <button class="add" disabled="@(!Session.Ready)">+ Add task</button>
         </form>
-        <label class="daily-option"><input type="checkbox" @bind="newDaily" disabled="@(!Session.Ready)" /> Repeat daily <span>Returns each new day</span></label>
+        <label class="daily-option"><input type="checkbox" checked="@(newDaily || NewDraft.Daily)" @onchange="e => newDaily = (bool)e.Value!" disabled="@(!Session.Ready || NewDraft.Daily)" /> Repeat daily <span>Returns each new day</span></label>
+        <p id="new-task-help" class="keyword-help" role="status">@(NewDraft.Daily ? "Daily keyword detected. It will be removed from the name when saved. Remove the keyword to turn it off." : "Tip: type daily or every day to make a repeating task.")</p>
+        @if (createError.Length > 0) { <p class="keyword-error" role="alert">@createError</p> }
         <nav class="tabs" aria-label="Filter tasks">
           @foreach (var filter in Enum.GetValues<TaskFilter>())
           { <button type="button" class="@(Session.Filter == filter ? "active" : "")" aria-pressed="@(Session.Filter == filter ? "true" : "false")" @onclick="() => Session.SetFilter(filter)">@(filter == TaskFilter.All ? "All tasks" : filter.ToString())</button> }
@@ -169,7 +172,7 @@
     private void Refresh() { if (!disposed) _ = InvokeAsync(StateHasChanged); }
     private async Task AccountChanged(Account? account)
     {
-        CancelEdit(); newDaily = false; newTask = ""; phone = ""; code = ""; phoneStage = 0; authBusy = false;
+        CancelEdit(); newDaily = false; newTask = ""; createError = ""; phone = ""; code = ""; phoneStage = 0; authBusy = false;
         await Session.SwitchAccountAsync(account); authStatus = "Choose a sign-in method to continue.";
         Refresh();
     }
@@ -189,9 +192,14 @@
     }
     private async Task AddTask()
     {
+        var draft = NewDraft;
+        if (string.IsNullOrWhiteSpace(draft.Text)) { createError = "Add a task name as well as a keyword."; return; }
+        createError = "";
         var text = newTask; var account = Session.User?.Uid; newTask = "";
-        if (!await Session.AddAsync(text, category, newDaily) && account == Session.User?.Uid && newTask.Length == 0) newTask = text;
+        if (!await Session.AddAsync(draft.Text, category, newDaily || draft.Daily) && account == Session.User?.Uid && newTask.Length == 0) newTask = text;
     }
+    private TaskKeywordDraft NewDraft => TaskKeywords.Parse(newTask);
+    private string createError = "";
     private string? editingId;
     private string editText = "", editCategory = "Personal";
     private bool focusEditor, newDaily, editDaily;

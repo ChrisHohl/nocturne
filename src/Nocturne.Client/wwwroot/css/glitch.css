@@ -45,3 +45,12 @@ h1{font-weight:700;letter-spacing:-1.8px;line-height:1.12}
 .daily-option input,.task-editor .daily-option input{width:17px;height:17px;min-height:0;flex:none;accent-color:var(--cyan)}
 .daily-option span{font-size:12px;opacity:.85}.daily-pill{color:var(--cyan);border-color:#00fff03b;background:#00fff009;margin-left:6px}
 .recurrence-note{flex-basis:100%;margin:0;color:var(--muted);font-size:13px}
+.keyword-input{position:relative;flex:1;min-width:0}
+.entry .keyword-input input,.keyword-mirror{font:inherit;line-height:24px;letter-spacing:normal;padding:12px;border:0;margin:0;width:100%;box-sizing:border-box}
+.entry .keyword-input input{position:relative;display:block;background:transparent;color:transparent;caret-color:#f3f2ff;border-radius:10px}
+.entry .keyword-input input::selection{color:#f3f2ff;background:#55408c}
+.keyword-mirror{position:absolute;inset:0;overflow:hidden;white-space:pre;pointer-events:none;color:#f3f2ff;border-radius:10px}
+.keyword-mirror mark{background:#00fff026;color:var(--cyan);border-radius:4px;box-shadow:0 1px 0 #00fff080}
+.keyword-help,.keyword-error{font-size:13px;line-height:1.6;margin:8px 0 0;color:var(--muted)}
+.keyword-error{color:#ffb4d9}
+@media(max-width:900px){.entry .keyword-input{flex-basis:100%}}
