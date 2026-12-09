@@ -75,6 +75,34 @@ cloud.Emit([daily with {CompletedDay=today.DayNumber},oneTime],false);Check(sess
 today=today.AddDays(5);Check(session.Completed==1,"Daily task failed to return after multiple missed days");
 await session.SwitchAccountAsync(new("alice","Alice"));cloud.Emit([daily],false);
 Check(!session.IsDone(session.Items.Single()) && !session.CanClear,"Reload retained yesterday's completion or allowed daily clear");
+var day = today.DayNumber;
+TodoItem[] scheduled = [
+    new("undated","Undated","Personal",false),
+    new("today","Today","Work",false,DueDay:day),
+    new("overdue","Overdue","Work",false,DueDay:day-2),
+    new("tomorrow","Tomorrow","Work",false,DueDay:day+1),
+    new("later","Later","Personal",false,DueDay:day+10),
+    new("finished-future","Already finished","Personal",true,DueDay:day+3),
+    new("finished-today","Finished today","Personal",true,DueDay:day),
+    new("daily-future","Future routine","Work",false,Daily:true,DueDay:day+2),
+    new("daily-started","Started routine","Personal",true,Daily:true,CompletedDay:day-1,DueDay:day-5)
+];
+cloud.Emit(scheduled,false);
+session.SetFilter(TaskFilter.MyDay);
+Check(session.Visible.Select(t=>t.Id).ToHashSet().SetEquals(["undated","today","overdue","finished-today","daily-started"]),"My day date filtering failed");
+Check(session.IsOverdue(scheduled[2]) && !session.IsOverdue(scheduled[8]),"Overdue styling included a repeating task");
+session.SetFilter(TaskFilter.Upcoming);
+Check(session.Visible.Select(t=>t.Id).SequenceEqual(["tomorrow","daily-future","later"]),"Upcoming did not exclude completed tasks or sort by date");
+session.CategoryFilter="Personal";Check(session.Visible.Single().Id=="later","Upcoming category filter failed");session.CategoryFilter="All";
+session.Search="routine";Check(session.Visible.Single().Id=="daily-future","Upcoming search failed");session.Search="";
+today=today.AddDays(1);
+Check(!session.Visible.Any(t=>t.Id=="tomorrow"),"Upcoming task did not leave at midnight");
+session.SetFilter(TaskFilter.MyDay);Check(session.Visible.Any(t=>t.Id=="tomorrow"),"Scheduled task did not enter My day at midnight");
+Check(await session.AddAsync("Scheduled new task","Work",false,today.DayNumber+3) && cloud.Added!.DueDay==today.DayNumber+3 && session.Filter==TaskFilter.Upcoming,"Creating a scheduled task failed");
+Check(!await session.AddAsync("Bad date","Work",false,-1) && !await session.AddAsync("Bad date","Work",false,3652059),"Invalid scheduling date accepted");
+Check(await session.EditAsync(scheduled[3],"Rescheduled","Work",false,today.DayNumber+7) && cloud.EditedDueDay==today.DayNumber+7,"Rescheduling failed");
+Check(await session.EditAsync(scheduled[3],"Unscheduled","Work",false,null) && cloud.EditedDueDay is null,"Removing a schedule failed");
+Check(!await session.EditAsync(scheduled[3],"Bad date","Work",false,-1),"Invalid edit date accepted");
 Console.WriteLine("PASS: C# validation, filtering, stats, deterministic import, loading/cache state, pending saves, account switching, late callback rejection, anonymous gate and sign-out.");
 
 sealed class MemoryStorage : IClientStorage {
@@ -87,6 +115,7 @@ sealed class FakeCloud : ITaskBackend {
     public event Action<long,string>? Error {add{} remove{}}
     public long Epoch; public TodoItem? Added; public List<TodoItem> Imported=[]; public TaskCompletionSource? Hold;
     public (string Id,string Text,string Category)? Edited;
+    public int? EditedDueDay;
     public (string Id,bool Done,int Day)? Toggled;
     public string[] Deleted=[];
     public void Emit(TodoItem[] items,bool cache)=>Snapshot?.Invoke(new(Epoch,items,cache));
@@ -95,7 +124,7 @@ sealed class FakeCloud : ITaskBackend {
     public Task StopAsync()=>Task.CompletedTask;
     public async Task AddAsync(string uid,TodoItem item){Added=item;if(Hold is not null)await Hold.Task;}
     public Task ToggleAsync(string uid,string id,bool done,int completedDay){Toggled=(id,done,completedDay);return Task.CompletedTask;}
-    public Task EditAsync(string uid,string id,string text,string category,bool daily){Edited=(id,text,category);return Task.CompletedTask;}
+    public Task EditAsync(string uid,string id,string text,string category,bool daily,int? dueDay){Edited=(id,text,category);EditedDueDay=dueDay;return Task.CompletedTask;}
     public Task DeleteAsync(string uid,string id)=>Task.CompletedTask;
     public Task DeleteBatchAsync(string uid,string[] ids){Deleted=ids;return Task.CompletedTask;}
     public Task ImportBatchAsync(string uid,TodoItem[] items){Imported.AddRange(items);return Task.CompletedTask;}

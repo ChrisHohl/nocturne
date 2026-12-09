@@ -54,3 +54,8 @@ h1{font-weight:700;letter-spacing:-1.8px;line-height:1.12}
 .keyword-help,.keyword-error{font-size:13px;line-height:1.6;margin:8px 0 0;color:var(--muted)}
 .keyword-error{color:#ffb4d9}
 @media(max-width:900px){.entry .keyword-input{flex-basis:100%}}
+.schedule-options{display:flex;align-items:end;flex-wrap:wrap;gap:12px 20px;margin-top:14px}.schedule-options .daily-option{margin:0 0 10px}
+.schedule-date{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--muted)}
+.schedule-date input{padding:9px 12px;min-height:42px;border:1px solid var(--line);border-radius:12px;background:#100d29;color:#f3f2ff;font:inherit;max-width:100%}
+.due-pill{color:#bdb6ff;border-color:#9383ff50;background:#9383ff0c;margin-left:6px}.due-pill.overdue{color:#ffb4d9;border-color:#ff77a855;background:#ff77a80a}
+.tabs{overflow-x:auto;scrollbar-width:thin}.tabs button{white-space:nowrap;flex-shrink:0}.tabs .count{flex-shrink:0}

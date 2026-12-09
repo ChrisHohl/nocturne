@@ -3,6 +3,7 @@ rules_version = '2';
 // done (bool), createdAt (immutable timestamp), updatedAt (server timestamp).
 // Optional: daily (bool, default false), completedDay (null or integer 0..3652058).
 // completedDay is a local calendar day ordinal, avoiding timezone-dependent reset writes.
+// Optional dueDay: null or integer 0..3652058, representing a calendar date (daily task start date).
 // Parent user documents are not used. Ownership is defined by the uid path.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -12,14 +13,16 @@ service cloud.firestore {
     function isOwner(uid) { return isAuthenticated() && request.auth.uid == uid; }
     function isValidTask(data) {
       return data.keys().hasAll(['text','category','done','createdAt','updatedAt'])
-        && data.keys().hasOnly(['text','category','done','createdAt','updatedAt','daily','completedDay'])
+        && data.keys().hasOnly(['text','category','done','createdAt','updatedAt','daily','completedDay','dueDay'])
         && data.text is string && data.text.size() > 0 && data.text.size() <= 240
         && data.category in ['Personal','Work'] && data.done is bool
         && data.createdAt is timestamp && data.updatedAt is timestamp
         && data.updatedAt == request.time
         && (!('daily' in data) || data.daily is bool)
         && (!('completedDay' in data) || data.completedDay == null
-          || (data.completedDay is int && data.completedDay >= 0 && data.completedDay <= 3652058));
+          || (data.completedDay is int && data.completedDay >= 0 && data.completedDay <= 3652058))
+        && (!('dueDay' in data) || data.dueDay == null
+          || (data.dueDay is int && data.dueDay >= 0 && data.dueDay <= 3652058));
     }
     match /users/{uid}/tasks/{taskId} {
       allow read: if isOwner(uid);

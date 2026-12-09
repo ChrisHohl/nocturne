@@ -55,18 +55,22 @@
           <select class="category" aria-label="Task category" @bind="category" disabled="@(!Session.Ready)"><option>Personal</option><option>Work</option></select>
           <button class="add" disabled="@(!Session.Ready)">+ Add task</button>
         </form>
-        <label class="daily-option"><input type="checkbox" checked="@(newDaily || NewDraft.Daily)" @onchange="e => newDaily = (bool)e.Value!" disabled="@(!Session.Ready || NewDraft.Daily)" /> Repeat daily <span>Returns each new day</span></label>
+        <div class="schedule-options">
+          <label class="daily-option"><input type="checkbox" checked="@(newDaily || NewDraft.Daily)" @onchange="e => newDaily = (bool)e.Value!" disabled="@(!Session.Ready || NewDraft.Daily)" /> Repeat daily <span>Returns each new day</span></label>
+          <label class="schedule-date">@(newDaily || NewDraft.Daily ? "Start date" : "Due date")<input type="date" @bind="newDueDate" disabled="@(!Session.Ready)" /></label>
+          @if (newDueDate is not null) { <button class="clear" type="button" @onclick="() => newDueDate = null">Remove date</button> }
+        </div>
         <p id="new-task-help" class="keyword-help" role="status">@(NewDraft.Daily ? "Daily keyword detected. It will be removed from the name when saved. Remove the keyword to turn it off." : "Tip: type daily or every day to make a repeating task.")</p>
         @if (createError.Length > 0) { <p class="keyword-error" role="alert">@createError</p> }
         <nav class="tabs" aria-label="Filter tasks">
-          @foreach (var filter in Enum.GetValues<TaskFilter>())
-          { <button type="button" class="@(Session.Filter == filter ? "active" : "")" aria-pressed="@(Session.Filter == filter ? "true" : "false")" @onclick="() => Session.SetFilter(filter)">@(filter == TaskFilter.All ? "All tasks" : filter.ToString())</button> }
+          @foreach (var filter in new[] { TaskFilter.MyDay, TaskFilter.Upcoming, TaskFilter.All, TaskFilter.Active, TaskFilter.Completed })
+          { <button type="button" class="@(Session.Filter == filter ? "active" : "")" aria-pressed="@(Session.Filter == filter ? "true" : "false")" @onclick="() => Session.SetFilter(filter)">@FilterName(filter)</button> }
           <span class="count">@Session.Items.Count total</span>
         </nav>
         <div class="task-tools">
           <label class="task-search">Search tasks<input type="search" placeholder="Find a task…" @bind="Session.Search" @bind:event="oninput" /></label>
           <label>Category<select class="category" @bind="Session.CategoryFilter"><option value="All">All categories</option><option>Personal</option><option>Work</option></select></label>
-          <label>Sort by<select class="category" @bind="Session.Sort"><option value="@TaskSort.Oldest">Oldest first</option><option value="@TaskSort.Newest">Newest first</option><option value="@TaskSort.Alphabetical">A–Z</option></select></label>
+          <label>Sort by<select class="category" @bind="Session.Sort"><option value="@TaskSort.Oldest">Oldest first</option><option value="@TaskSort.Newest">Newest first</option><option value="@TaskSort.Alphabetical">A–Z</option><option value="@TaskSort.DueDate">Due date</option></select></label>
         </div>
         @if (Session.HasViewFilters)
         { <div class="view-summary"><span role="status">@Session.Visible.Count() matching tasks</span><button class="clear" @onclick="Session.ResetView">Reset view</button></div> }
@@ -82,6 +86,8 @@
                   <label>Task name<input @ref="editInput" @bind="editText" @bind:event="oninput" maxlength="240" required disabled="@Session.IsPending(item.Id)" /></label>
                   <label>Category<select class="category" @bind="editCategory" disabled="@Session.IsPending(item.Id)"><option>Personal</option><option>Work</option></select></label>
                   <label class="daily-option"><input type="checkbox" @bind="editDaily" disabled="@Session.IsPending(item.Id)" /> Repeat daily</label>
+                  <label class="schedule-date">@(editDaily ? "Start date" : "Due date")<input type="date" @bind="editDueDate" disabled="@Session.IsPending(item.Id)" /></label>
+                  @if (editDueDate is not null) { <button class="clear" type="button" @onclick="() => editDueDate = null" disabled="@Session.IsPending(item.Id)">Remove date</button> }
                   @if (editDaily != item.Daily) { <p class="recurrence-note">Changing repeat starts this task as active.</p> }
                   <div class="edit-actions"><button class="add" type="submit" disabled="@(!Session.Ready || Session.IsPending(item.Id) || string.IsNullOrWhiteSpace(editText))">Save</button><button class="clear" type="button" @onclick="CancelEdit" disabled="@Session.IsPending(item.Id)">Cancel</button></div>
                 </form>
@@ -89,7 +95,7 @@
               else
               {
                 <input class="check" type="checkbox" checked="@Session.IsDone(item)" aria-label="@($"Mark {item.Text} {(Session.IsDone(item) ? "active" : "complete")}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onchange="e => Session.ToggleAsync(item, (bool)e.Value!)"/>
-                <div class="tasktext"><div class="title">@item.Text</div><span class="pill">@item.Category</span>@if (item.Daily) { <span class="pill daily-pill">Daily</span> }</div>
+                <div class="tasktext"><div class="title">@item.Text</div><span class="pill">@item.Category</span>@if (item.Daily) { <span class="pill daily-pill">Daily</span> }@if (item.DueDay is int dueDay) { <time class="pill due-pill @(Session.IsOverdue(item) ? "overdue" : "")" datetime="@DateOnly.FromDayNumber(dueDay).ToString("yyyy-MM-dd")">@DueLabel(item)</time> }</div>
                 <button class="edit-button" aria-label="@($"Edit {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => StartEdit(item)">Edit</button>
                 <button class="delete" aria-label="@($"Delete {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => Session.DeleteAsync(item)">×</button>
               }
@@ -158,7 +164,18 @@
     private string authStatus = "Connecting to sign-in…", newTask = "", category = "Personal", phone = "", code = "";
     private int phoneStage;
     private string EmptyMessage => !Session.Ready ? "Loading your tasks…" : Session.HasViewFilters ? "No tasks match this search or category. Try resetting your view." : Session.Filter switch
-    { TaskFilter.Completed => "Your completed tasks will appear here.", TaskFilter.Active => "All clear. Enjoy a little breathing room.", _ => "A fresh start. Add your first task above." };
+    { TaskFilter.MyDay => "Nothing due today. Tasks scheduled for later are in Upcoming.", TaskFilter.Upcoming => "No upcoming tasks. Add a future date to plan ahead.", TaskFilter.Completed => "Your completed tasks will appear here.", TaskFilter.Active => "All clear. Enjoy a little breathing room.", _ => "A fresh start. Add your first task above." };
+    private DateTime? newDueDate, editDueDate;
+    private static string FilterName(TaskFilter filter) => filter switch { TaskFilter.MyDay => "My day", TaskFilter.All => "All tasks", _ => filter.ToString() };
+    private static int? DayNumber(DateTime? date) => date is DateTime value ? DateOnly.FromDateTime(value).DayNumber : null;
+    private static string DueLabel(TodoItem item)
+    {
+        var date = DateOnly.FromDayNumber(item.DueDay!.Value);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (item.Daily && date <= today) return "Today";
+        var label = date == today ? "Today" : date.DayNumber == today.DayNumber + 1 ? "Tomorrow" : date.ToString("MMM d, yyyy");
+        return item.Daily ? "Starts " + label : label;
+    }
     private string MomentumMessage => Session.Items.Count == 0 ? "Your next small step starts here." : $"{Session.Completed} of {Session.Items.Count} tasks complete. " + (Session.Remaining > 0 ? "Small steps. Steady progress." : "Everything done. Take a breath.");
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -172,7 +189,7 @@
     private void Refresh() { if (!disposed) _ = InvokeAsync(StateHasChanged); }
     private async Task AccountChanged(Account? account)
     {
-        CancelEdit(); newDaily = false; newTask = ""; createError = ""; phone = ""; code = ""; phoneStage = 0; authBusy = false;
+        CancelEdit(); newDueDate = null; newDaily = false; newTask = ""; createError = ""; phone = ""; code = ""; phoneStage = 0; authBusy = false;
         await Session.SwitchAccountAsync(account); authStatus = "Choose a sign-in method to continue.";
         Refresh();
     }
@@ -195,8 +212,9 @@
         var draft = NewDraft;
         if (string.IsNullOrWhiteSpace(draft.Text)) { createError = "Add a task name as well as a keyword."; return; }
         createError = "";
-        var text = newTask; var account = Session.User?.Uid; newTask = "";
-        if (!await Session.AddAsync(draft.Text, category, newDaily || draft.Daily) && account == Session.User?.Uid && newTask.Length == 0) newTask = text;
+        var text = newTask; var dueDate = newDueDate; var account = Session.User?.Uid; newTask = ""; newDueDate = null;
+        if (!await Session.AddAsync(draft.Text, category, newDaily || draft.Daily, DayNumber(dueDate)) && account == Session.User?.Uid && newTask.Length == 0)
+        { newTask = text; if (newDueDate is null) newDueDate = dueDate; }
     }
     private TaskKeywordDraft NewDraft => TaskKeywords.Parse(newTask);
     private string createError = "";
@@ -204,13 +222,13 @@
     private string editText = "", editCategory = "Personal";
     private bool focusEditor, newDaily, editDaily;
     private ElementReference editInput;
-    private void StartEdit(TodoItem item) { editingId = item.Id; editText = item.Text; editCategory = item.Category; editDaily = item.Daily; focusEditor = true; }
-    private void CancelEdit() { editingId = null; editText = ""; editCategory = "Personal"; editDaily = false; focusEditor = false; }
+    private void StartEdit(TodoItem item) { editingId = item.Id; editText = item.Text; editCategory = item.Category; editDaily = item.Daily; editDueDate = item.DueDay is int day ? DateOnly.FromDayNumber(day).ToDateTime(TimeOnly.MinValue) : null; focusEditor = true; }
+    private void CancelEdit() { editingId = null; editText = ""; editCategory = "Personal"; editDaily = false; editDueDate = null; focusEditor = false; }
     private void EditKeyDown(KeyboardEventArgs e) { if (e.Key == "Escape" && editingId is not null && !Session.IsPending(editingId)) CancelEdit(); }
     private async Task SaveEdit(TodoItem item)
     {
         var uid = Session.User?.Uid;
-        if (await Session.EditAsync(item, editText, editCategory, editDaily) && uid == Session.User?.Uid && editingId == item.Id) CancelEdit();
+        if (await Session.EditAsync(item, editText, editCategory, editDaily, DayNumber(editDueDate)) && uid == Session.User?.Uid && editingId == item.Id) CancelEdit();
     }
     private async Task OpenPhone() { await Firebase.ResetPhoneAsync(); phoneStage = 1; code = ""; authStatus = "Enter your phone number to receive a verification code."; }
     private async Task SendCode()
