@@ -39,7 +39,7 @@ try {
   await assertFails(sdk.setDoc(sdk.doc(b,alicePath),valid));
   await assertFails(sdk.updateDoc(sdk.doc(b,alicePath),{done:true,updatedAt:sdk.serverTimestamp()}));
   await assertFails(sdk.deleteDoc(sdk.doc(b,alicePath)));
-  const invalids=[{text:'x'.repeat(241)},{text:42},{done:'yes'},{category:'Admin'},{ownerId:'bob'},{isAdmin:true},{extraData:'pollution'},{createdAt:sdk.Timestamp.fromMillis(1)},{updatedAt:sdk.Timestamp.fromMillis(1)}];
+  const invalids=[{daily:'yes'},{completedDay:'2026-12-09'},{completedDay:-1},{completedDay:3652059},{completedDay:1.5},{text:'x'.repeat(241)},{text:42},{done:'yes'},{category:'Admin'},{ownerId:'bob'},{isAdmin:true},{extraData:'pollution'},{createdAt:sdk.Timestamp.fromMillis(1)},{updatedAt:sdk.Timestamp.fromMillis(1)}];
   for(const change of invalids){
     await assertFails(sdk.setDoc(sdk.doc(a1,'users/alice/tasks/invalid'),{...valid,...change}));
     await assertFails(sdk.updateDoc(sdk.doc(a1,alicePath),{...change,updatedAt:change.updatedAt||sdk.serverTimestamp()}));
@@ -63,6 +63,28 @@ try {
   await store2.clear(['first','imported']);await waitFor(()=>seen.length===2);
   await store1.remove('left');await waitFor(()=>seen.length===1&&seen[0].id==='right');
   assert.equal((await sdk.getDocs(sdk.collection(b,'users','bob','tasks'))).size,0);
+  const dailyTransport=createTaskTransport(a1,sdk);
+  await dailyTransport.add('alice',{id:'daily',text:'Daily routine',category:'Personal',done:false,daily:true});
+  await dailyTransport.toggle('alice','daily',true,739958);
+  await waitFor(()=>seen.some(t=>t.id==='daily'&&t.daily&&t.done&&t.completedDay===739958));
+  await dailyTransport.edit('alice','daily','Renamed routine','Work',true);
+  let dailyData=(await sdk.getDoc(sdk.doc(a2,'users/alice/tasks/daily'))).data();
+  assert.equal(dailyData.done,true);assert.equal(dailyData.completedDay,739958);
+  await dailyTransport.deleteBatch('alice',['daily']);
+  assert.ok((await sdk.getDoc(sdk.doc(a2,'users/alice/tasks/daily'))).exists(),'Clear removed daily task');
+  await dailyTransport.toggle('alice','daily',false,739958);
+  await waitFor(()=>seen.some(t=>t.id==='daily'&&!t.done&&t.completedDay===null));
+  await dailyTransport.toggle('alice','daily',true,739959);
+  await waitFor(()=>seen.some(t=>t.id==='daily'&&t.done&&t.completedDay===739959));
+  await assertFails(createTaskTransport(b,sdk).toggle('alice','daily',true,739959));
+  await assertFails(createTaskTransport(b,sdk).edit('alice','daily','Stolen','Work',false));
+  await dailyTransport.edit('alice','daily','One-time now','Work',false);
+  dailyData=(await sdk.getDoc(sdk.doc(a2,'users/alice/tasks/daily'))).data();
+  assert.equal(dailyData.daily,false);assert.equal(dailyData.done,false);assert.equal(dailyData.completedDay,null);
+  // Original documents without optional recurrence fields remain readable and editable.
+  await sdk.setDoc(sdk.doc(a1,'users/alice/tasks/legacy'),valid);
+  await dailyTransport.edit('alice','legacy','Legacy edit','Personal',false);
+  assert.equal((await sdk.getDoc(sdk.doc(a1,'users/alice/tasks/legacy'))).data().text,'Legacy edit');
   console.log('PASS: realtime cross-device add/complete/delete, concurrent adds, idempotent import, account isolation, anonymous denial, schema/types/sizes, immutable timestamps, and nested path denial.');
 } finally {stop();await env.cleanup();}
 

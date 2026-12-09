@@ -2,8 +2,9 @@ using Nocturne.Core;
 
 static void Check(bool value, string message) { if (!value) throw new Exception(message); }
 var cloud = new FakeCloud(); var storage = new MemoryStorage();
+var today = new DateOnly(2026,12,9);
 storage.Values["nocturne-todos-v2:alice"] = "[{\"id\":\"local\",\"text\":\"Saved task\",\"category\":\"Work\",\"done\":false}]";
-await using var session = new TaskSession(cloud, storage);
+await using var session = new TaskSession(cloud, storage, () => today);
 await session.SwitchAccountAsync(new("alice", "Alice"));
 Check(!session.Ready && !await session.AddAsync("Before load", "Personal"), "Initial load gate failed");
 cloud.Emit([], true); Check(!session.Ready, "Empty cache unlocked tasks");
@@ -42,6 +43,24 @@ cloud.EmitAt(oldEpoch,[new("secret","Alice secret","Work",false)]);
 Check(session.Items.Count==0,"Late old-user snapshot leaked tasks");
 await session.SwitchAccountAsync(new("anon","Guest",true));Check(session.User is null,"Anonymous user unlocked tasks");
 await session.SwitchAccountAsync(null);Check(session.Items.Count==0 && !session.Ready,"Sign-out cleanup failed");
+await session.SwitchAccountAsync(new("alice","Alice"));cloud.Emit([],false);
+Check(await session.AddAsync("Daily routine","Personal",true) && cloud.Added!.Daily,"Daily task creation failed");
+var daily = new TodoItem("daily","Daily routine","Personal",true,300,true,today.DayNumber);
+var oneTime = new TodoItem("once","One-time task","Work",true,200);
+cloud.Emit([daily,oneTime],false);
+Check(session.Completed==2 && session.IsDone(daily),"Daily completion missing on completion day");
+session.SetFilter(TaskFilter.Completed);Check(session.Visible.Count()==2,"Daily completed filter failed");
+await session.ClearAsync();Check(cloud.Deleted.SequenceEqual(["once"]),"Clear deleted a recurring task");
+await session.ToggleAsync(daily,false);Check(cloud.Toggled==("daily",false,today.DayNumber),"Undo daily completion failed");
+today=today.AddDays(1);
+Check(!session.IsDone(daily) && session.Completed==1 && session.Remaining==1 && session.Percent==50,"Daily task did not return after midnight");
+session.SetFilter(TaskFilter.Active);Check(session.Visible.Single().Id=="daily","Daily task did not reenter active filter");
+Check(session.Items.Count==2,"Daily recurrence duplicated tasks");
+await session.ToggleAsync(daily,true);Check(cloud.Toggled==("daily",true,today.DayNumber),"Next-day completion used wrong day");
+cloud.Emit([daily with {CompletedDay=today.DayNumber},oneTime],false);Check(session.Completed==2,"Next-day completion was not reflected");
+today=today.AddDays(5);Check(session.Completed==1,"Daily task failed to return after multiple missed days");
+await session.SwitchAccountAsync(new("alice","Alice"));cloud.Emit([daily],false);
+Check(!session.IsDone(session.Items.Single()) && !session.CanClear,"Reload retained yesterday's completion or allowed daily clear");
 Console.WriteLine("PASS: C# validation, filtering, stats, deterministic import, loading/cache state, pending saves, account switching, late callback rejection, anonymous gate and sign-out.");
 
 sealed class MemoryStorage : IClientStorage {
@@ -54,14 +73,16 @@ sealed class FakeCloud : ITaskBackend {
     public event Action<long,string>? Error {add{} remove{}}
     public long Epoch; public TodoItem? Added; public List<TodoItem> Imported=[]; public TaskCompletionSource? Hold;
     public (string Id,string Text,string Category)? Edited;
+    public (string Id,bool Done,int Day)? Toggled;
+    public string[] Deleted=[];
     public void Emit(TodoItem[] items,bool cache)=>Snapshot?.Invoke(new(Epoch,items,cache));
     public void EmitAt(long epoch,TodoItem[] items)=>Snapshot?.Invoke(new(epoch,items,false));
     public Task WatchAsync(string uid,long epoch){Epoch=epoch;return Task.CompletedTask;}
     public Task StopAsync()=>Task.CompletedTask;
     public async Task AddAsync(string uid,TodoItem item){Added=item;if(Hold is not null)await Hold.Task;}
-    public Task ToggleAsync(string uid,string id,bool done)=>Task.CompletedTask;
-    public Task EditAsync(string uid,string id,string text,string category){Edited=(id,text,category);return Task.CompletedTask;}
+    public Task ToggleAsync(string uid,string id,bool done,int completedDay){Toggled=(id,done,completedDay);return Task.CompletedTask;}
+    public Task EditAsync(string uid,string id,string text,string category,bool daily){Edited=(id,text,category);return Task.CompletedTask;}
     public Task DeleteAsync(string uid,string id)=>Task.CompletedTask;
-    public Task DeleteBatchAsync(string uid,string[] ids)=>Task.CompletedTask;
+    public Task DeleteBatchAsync(string uid,string[] ids){Deleted=ids;return Task.CompletedTask;}
     public Task ImportBatchAsync(string uid,TodoItem[] items){Imported.AddRange(items);return Task.CompletedTask;}
 }

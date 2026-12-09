@@ -16,6 +16,8 @@ GitHub Pages uses the GitHub Actions source. `.github/workflows/pages.yml` tests
 
 ## Task tools
 
+Check **Repeat daily** when adding or editing a task. A daily task can be completed for the current local calendar date and becomes active again the following day, even after closing the app or skipping several days. An open tab refreshes within 30 seconds of midnight (or when it resumes). Devices use their own local dates. Completion is stored as a day ordinal, so reopening a task never requires a reset write or creates duplicate tasks. Changing repeat mode starts the task as active; editing its name/category preserves completion. **Clear completed one-time tasks** preserves recurring tasks; use Delete to remove a daily task permanently.
+
 Use **Edit** beside any task to change its name or category; press Enter to save or Escape to cancel. Edits sync across devices and preserve completion and creation time. Search matches task names without case sensitivity and combines with the All/Active/Completed tabs and the Work/Personal category filter. Sort by oldest, newest, or A–Z. These view settings apply to the current session; adding a task resets the view so the new task is visible.
 
 ## Configuration

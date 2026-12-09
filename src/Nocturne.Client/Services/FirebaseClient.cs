@@ -34,8 +34,8 @@ public sealed class FirebaseClient(IJSRuntime js, IConfiguration configuration) 
     public Task WatchAsync(string uid, long epoch) => module!.InvokeVoidAsync("watch", uid, epoch).AsTask();
     public Task StopAsync() => module is null ? Task.CompletedTask : module.InvokeVoidAsync("stop").AsTask();
     public Task AddAsync(string uid, TodoItem item) => module!.InvokeVoidAsync("add", uid, item).AsTask();
-    public Task ToggleAsync(string uid, string id, bool done) => module!.InvokeVoidAsync("toggle", uid, id, done).AsTask();
-    public Task EditAsync(string uid, string id, string text, string category) => module!.InvokeVoidAsync("edit", uid, id, text, category).AsTask();
+    public Task ToggleAsync(string uid, string id, bool done, int completedDay) => module!.InvokeVoidAsync("toggle", uid, id, done, completedDay).AsTask();
+    public Task EditAsync(string uid, string id, string text, string category, bool daily) => module!.InvokeVoidAsync("edit", uid, id, text, category, daily).AsTask();
     public Task DeleteAsync(string uid, string id) => module!.InvokeVoidAsync("remove", uid, id).AsTask();
     public Task DeleteBatchAsync(string uid, string[] ids) => module!.InvokeVoidAsync("deleteBatch", uid, ids).AsTask();
     public Task ImportBatchAsync(string uid, TodoItem[] items) => module!.InvokeVoidAsync("importBatch", uid, items).AsTask();

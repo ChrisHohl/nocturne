@@ -8,6 +8,7 @@ public sealed class TaskSession : IAsyncDisposable
 {
     private readonly ITaskBackend backend;
     private readonly IClientStorage storage;
+    private readonly Func<DateOnly> today;
     private long epoch;
     private int pending;
     private bool fromCache = true, serverPending, importing, disposed;
@@ -23,14 +24,16 @@ public sealed class TaskSession : IAsyncDisposable
     public string Search { get; set; } = "";
     public string CategoryFilter { get; set; } = "All";
     public TaskSort Sort { get; set; }
-    public int Completed => Items.Count(t => t.Done);
+    public bool IsDone(TodoItem item) => item.Done && (!item.Daily || item.CompletedDay == today().DayNumber);
+    public int Completed => Items.Count(IsDone);
+    public int ClearableCount => Items.Count(t => t.Done && !t.Daily);
     public int Remaining => Items.Count - Completed;
     public int Percent => Items.Count == 0 ? 0 : (int)Math.Round(Completed * 100d / Items.Count, MidpointRounding.AwayFromZero);
     public IEnumerable<TodoItem> Visible
     {
         get
         {
-            var matches = Items.Where(t => (Filter == TaskFilter.All || (Filter == TaskFilter.Completed ? t.Done : !t.Done))
+            var matches = Items.Where(t => (Filter == TaskFilter.All || (Filter == TaskFilter.Completed ? IsDone(t) : !IsDone(t)))
                 && (CategoryFilter == "All" || t.Category == CategoryFilter)
                 && t.Text.Contains(Search.Trim(), StringComparison.OrdinalIgnoreCase));
             return Sort switch
@@ -45,14 +48,15 @@ public sealed class TaskSession : IAsyncDisposable
     public void ResetView() { Search = ""; CategoryFilter = "All"; Sort = TaskSort.Oldest; Filter = TaskFilter.All; Notify(); }
     public int ImportCount => localItems.Count;
     public bool CanImport => Ready && !fromCache && !importing && ImportCount > 0;
-    public bool CanClear => Ready && pending == 0 && Completed > 0;
+    public bool CanClear => Ready && pending == 0 && ClearableCount > 0;
     public string SyncStatus => !Ready ? "Connecting to your saved tasks…" : pending > 0 || serverPending
         ? "Saving changes… Keep this tab open until synced." : fromCache
         ? "Offline — reconnect to sync your tasks." : "Synced to your account";
 
-    public TaskSession(ITaskBackend backend, IClientStorage storage)
+    public TaskSession(ITaskBackend backend, IClientStorage storage, Func<DateOnly>? today = null)
     {
         this.backend = backend; this.storage = storage;
+        this.today = today ?? (() => DateOnly.FromDateTime(DateTime.Now));
         backend.Snapshot += Receive; backend.Error += ReceiveError;
     }
     private bool Current(long version) => !disposed && epoch == version && User is not null;
@@ -99,26 +103,30 @@ public sealed class TaskSession : IAsyncDisposable
         catch { if (Current(version)) Message = "Couldn’t save the change. Check your connection and try again."; return false; }
         finally { if (Current(version)) { pending--; if (id is not null) pendingIds.Remove(id); Notify(); } }
     }
-    public Task<bool> AddAsync(string text, string category)
+    public Task<bool> AddAsync(string text, string category, bool daily = false)
     {
         text = text.Trim();
         if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal")) return Task.FromResult(false);
-        var task = new TodoItem(Guid.NewGuid().ToString(), text, category, false);
+        var task = new TodoItem(Guid.NewGuid().ToString(), text, category, false, Daily: daily);
         ResetView();
         return MutateAsync(uid => backend.AddAsync(uid, task), task.Id);
     }
-    public Task<bool> EditAsync(TodoItem item, string text, string category)
+    public Task<bool> EditAsync(TodoItem item, string text, string category, bool? daily = null)
     {
         text = text.Trim();
         if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal") || !Items.Any(t => t.Id == item.Id)) return Task.FromResult(false);
-        return MutateAsync(uid => backend.EditAsync(uid, item.Id, text, category), item.Id);
+        return MutateAsync(uid => backend.EditAsync(uid, item.Id, text, category, daily ?? item.Daily), item.Id);
     }
-    public Task<bool> ToggleAsync(TodoItem item, bool done) => MutateAsync(uid => backend.ToggleAsync(uid, item.Id, done), item.Id);
+    public Task<bool> ToggleAsync(TodoItem item, bool done)
+    {
+        var day = today().DayNumber;
+        return MutateAsync(uid => backend.ToggleAsync(uid, item.Id, done, day), item.Id);
+    }
     public Task<bool> DeleteAsync(TodoItem item) => MutateAsync(uid => backend.DeleteAsync(uid, item.Id), item.Id);
     public Task<bool> ClearAsync() => !CanClear ? Task.FromResult(false) : MutateAsync(async uid =>
     {
         var version = epoch;
-        foreach (var chunk in Items.Where(t => t.Done).Select(t => t.Id).ToArray().Chunk(400))
+        foreach (var chunk in Items.Where(t => t.Done && !t.Daily).Select(t => t.Id).ToArray().Chunk(400))
         { if (!Current(version)) return; await backend.DeleteBatchAsync(uid, chunk); }
     });
     private async Task LoadLocalAsync(Account account, long version)

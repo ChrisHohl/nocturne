@@ -41,3 +41,7 @@ h1{font-weight:700;letter-spacing:-1.8px;line-height:1.12}
 .task-editor{display:flex;flex-wrap:wrap;gap:12px;width:100%;padding:12px 0}.task-editor label:first-child{flex:1 1 100%}
 .edit-actions{display:flex;align-items:center;gap:18px;margin-left:auto;align-self:end}.task-editor .add{padding:9px 18px}
 @media(max-width:450px){.task-tools label:not(.task-search){flex:1}.task-search{flex-basis:100%}.task{gap:10px}.edit-button{padding:7px 8px}.delete{padding:7px}}
+.daily-option,.task-editor label.daily-option{display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin:14px 0 0;line-height:1.5}
+.daily-option input,.task-editor .daily-option input{width:17px;height:17px;min-height:0;flex:none;accent-color:var(--cyan)}
+.daily-option span{font-size:12px;opacity:.85}.daily-pill{color:var(--cyan);border-color:#00fff03b;background:#00fff009;margin-left:6px}
+.recurrence-note{flex-basis:100%;margin:0;color:var(--muted);font-size:13px}
