@@ -10,6 +10,7 @@
 <div class="shell">
   <header class="app-header glass-panel">
     <div class="brand"><span class="mark">n</span>nocturne<span class="brand-suffix">/ todo</span></div>
+    <p class="daily-quote" aria-label="Daily quote">@DailyDescription</p>
     <div class="header-actions">
     <button class="mode-toggle" type="button" @onclick="() => ThemeToggled.InvokeAsync()" aria-label="@(LightMode ? "Switch to dark mode" : "Switch to light mode")">
       @if (LightMode) { <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 15.2A8.7 8.7 0 0 1 8.8 4 8.7 8.7 0 1 0 20 15.2Z" /></svg> }
@@ -55,10 +56,6 @@
   {
     <main class="layout">
       <section class="workspace-main">
-        <div class="hero-panel glass-panel">
-        <div class="eyebrow">@DateTime.Now.ToString("dddd, MMMM d").ToUpperInvariant()</div>
-        <h1>Make room for<br/><span>what matters.</span></h1><p class="sub">@DailyDescription</p>
-        </div>
         <section class="composer-panel glass-panel" aria-label="Create a task">
         <div class="panel-title"><h2>New task</h2><span>A small step forward.</span></div>
         <form class="entry" @onsubmit="AddTask" @onsubmit:preventDefault>
@@ -74,8 +71,7 @@
         </div>
         <p id="new-task-help" class="keyword-help" role="status">@KeywordHelp</p>
         @if (createError.Length > 0) { <p class="keyword-error" role="alert">@createError</p> }
-        </section>
-        <section class="view-panel glass-panel" aria-label="Task views">
+        <section class="view-panel" aria-label="Task views">
         <nav class="tabs" aria-label="Filter tasks">
           @foreach (var filter in new[] { TaskFilter.MyDay, TaskFilter.Upcoming, TaskFilter.All, TaskFilter.Active, TaskFilter.Completed })
           { <button type="button" class="@(Session.Filter == filter ? "active" : "")" aria-pressed="@(Session.Filter == filter ? "true" : "false")" @onclick="() => Session.SetFilter(filter)">@FilterName(filter)</button> }
@@ -123,14 +119,8 @@
           @if (Session.ClearableCount > 0) { <button class="clear" disabled="@(!Session.CanClear)" @onclick="() => Session.ClearAsync()">Clear completed one-time tasks</button> }
         </div>
         <p role="status" aria-live="polite" class="task-status">@Session.Message</p>
+        </section>
       </section>
-      <aside class="aside">
-        <div class="focus-card glass-panel"><div class="glass-emblem" aria-hidden="true"><span>n</span></div><div class="eyebrow">A LITTLE BREATHING ROOM</div><h2>Less noise.<br/>More focus.</h2><p>One task at a time.</p></div>
-        <div class="card glass-panel"><h2>Your momentum <span class="signal" aria-hidden="true">✦</span></h2><div class="stat">@Session.Percent% <small>complete</small></div>
-          <div class="bar"><span style="width:@(Session.Percent)%"></span></div>
-          <p>@MomentumMessage</p></div>
-        <div class="quote glass-panel"><span class="eyebrow">A LITTLE REMINDER</span><p>“The secret of getting ahead is getting started.”</p></div>
-      </aside>
     </main>
   }
   <footer><span>A CLEAR MIND STARTS HERE</span><span>Your tasks, wherever you sign in.</span></footer>
@@ -194,7 +184,6 @@
         var label = date == today ? "Today" : date.DayNumber == today.DayNumber + 1 ? "Tomorrow" : date.ToString("MMM d, yyyy");
         return item.Daily ? "Starts " + label : label;
     }
-    private string MomentumMessage => Session.Items.Count == 0 ? "Your next small step starts here." : $"{Session.Completed} of {Session.Items.Count} tasks complete. " + (Session.Remaining > 0 ? "Small steps. Steady progress." : "Everything done. Take a breath.");
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (focusEditor) { focusEditor = false; await editInput.FocusAsync(); }
