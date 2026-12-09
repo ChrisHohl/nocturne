@@ -1,5 +1,6 @@
 @inject Nocturne.Client.Services.FirebaseClient Demo
 
+<div class="preview-surface" data-theme="@(lightMode ? "light" : "dark")">
 <aside class="sandbox-bar" aria-label="Layout sandbox controls">
   <div><strong>LAYOUT SANDBOX</strong><span>Fake tasks only · no Firebase connection · refresh to reset</span></div>
   <nav aria-label="Preview states">
@@ -9,4 +10,10 @@
     <button @onclick='() => Demo.SignInAsync("demo")'>Demo tasks</button>
   </nav>
 </aside>
-<Nocturne.Client.Pages.Dashboard />
+<Nocturne.Client.Pages.Dashboard LightMode="lightMode" ThemeToggled="ToggleTheme" />
+</div>
+
+@code {
+    private bool lightMode;
+    private void ToggleTheme() => lightMode = !lightMode;
+}

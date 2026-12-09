@@ -7,6 +7,6 @@ Write-Host 'Demo data only. This project has no Firebase connection. Press Ctrl+
 if ($NoWatch) {
     & dotnet run --project $previewProject --no-launch-profile --urls $previewUrl
 } else {
-    & dotnet watch --project $previewProject run --no-launch-profile --urls $previewUrl
+    & dotnet watch --non-interactive --project $previewProject run --no-launch-profile --urls $previewUrl
 }
 exit $LASTEXITCODE
