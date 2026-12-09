@@ -5,13 +5,18 @@
 @inject FirebaseClient Firebase
 @inject TaskSession Session
 @inject HttpClient Http
+@inject IJSRuntime JS
+@inject PreviewUndo Undo
 @implements IAsyncDisposable
 
-<div class="shell">
+<div class="shell" @ref="motionRoot">
   <header class="app-header glass-panel">
     <div class="brand"><span class="mark">p</span>psycho core<span class="brand-suffix">/ todo</span></div>
     <p class="daily-quote" aria-label="Daily quote">@DailyDescription</p>
     <div class="header-actions">
+    <button class="sound-toggle" type="button" disabled="@(motion is null)" aria-label="@(soundEnabled ? "Turn sound off" : "Turn sound on")" aria-pressed="@(soundEnabled ? "true" : "false")" title="@(soundEnabled ? "Sound on" : "Sound off")" @onclick="ToggleSound">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/>@if (soundEnabled) { <path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/> } else { <path d="m16 9 6 6m0-6-6 6"/> }</svg>
+    </button>
     <button class="mode-toggle" type="button" @onclick="() => ThemeToggled.InvokeAsync()" aria-label="@(LightMode ? "Switch to dark mode" : "Switch to light mode")">
       @if (LightMode) { <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 15.2A8.7 8.7 0 0 1 8.8 4 8.7 8.7 0 1 0 20 15.2Z" /></svg> }
       else { <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3.8"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg> }
@@ -56,7 +61,7 @@
   {
     <main class="layout">
       <section class="workspace-main">
-        <section class="composer-panel glass-panel" aria-label="Create a task">
+        <section class="composer-panel glass-panel @(dayCleared ? "is-celebrating" : "")" aria-label="Create a task">
         <div class="panel-title"><h2>New task</h2><span>A small step forward.</span></div>
         <form class="entry" @onsubmit="AddTask" @onsubmit:preventDefault>
           <TaskKeywordInput @bind-Value="newTask" Disabled="@(!Session.Ready)" />
@@ -74,7 +79,8 @@
         <section class="view-panel" aria-label="Task views">
         <nav class="tabs" aria-label="Filter tasks">
           @foreach (var filter in new[] { TaskFilter.MyDay, TaskFilter.Upcoming, TaskFilter.All, TaskFilter.Active, TaskFilter.Completed })
-          { <button type="button" class="@(Session.Filter == filter ? "active" : "")" aria-pressed="@(Session.Filter == filter ? "true" : "false")" @onclick="() => Session.SetFilter(filter)">@FilterName(filter)</button> }
+          { <button type="button" class="@(Session.Filter == filter ? "active" : "")" aria-pressed="@(Session.Filter == filter ? "true" : "false")" @onclick="() => SwitchView(filter)">@FilterName(filter)</button> }
+          <span class="tab-indicator" aria-hidden="true"></span>
           <span class="count">@Session.Items.Count total</span>
         </nav>
         <div class="task-tools">
@@ -87,10 +93,11 @@
         <p class="auth-note" role="status" aria-live="polite">@Session.SyncStatus</p>
         @if (Session.ImportCount > 0) { <button class="clear" disabled="@(!Session.CanImport)" @onclick="Session.ImportAsync">Import @Session.ImportCount saved tasks from this device</button> }
         </section>
-        <div id="list">
-          @foreach (var item in Session.Visible)
+        @if (dayCleared) { <div class="celebration" role="status"><span aria-hidden="true">✦</span><strong>Day cleared.</strong> Everything for today, taken care of.</div> }
+        <div id="list" data-view="@Session.Filter">
+          @foreach (var item in DisplayItems)
           {
-            <div @key="item.Id" class="task priority-@item.Priority @(Session.IsDone(item) ? "done" : "")">
+            <div @key="item.Id" data-task-id="@item.Id" class="task priority-@item.Priority @(ShownDone(item) ? "done" : "") @(leaving.ContainsKey(item.Id) ? "is-leaving" : "") @(editingId == item.Id ? "is-editing" : "")" aria-busy="@(Session.IsPending(item.Id) ? "true" : "false")">
               @if (editingId == item.Id)
               {
                 <form class="task-editor" @onsubmit="() => SaveEdit(item)" @onsubmit:preventDefault @onkeydown="EditKeyDown">
@@ -106,24 +113,39 @@
               }
               else
               {
-                <input class="check" type="checkbox" checked="@Session.IsDone(item)" aria-label="@($"Mark {item.Text} {(Session.IsDone(item) ? "active" : "complete")}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onchange="e => Session.ToggleAsync(item, (bool)e.Value!)"/>
+                <input class="check" type="checkbox" checked="@ShownDone(item)" aria-label="@($"Mark {item.Text} {(ShownDone(item) ? "active" : "complete")}")" disabled="@(!Session.Ready || Session.IsPending(item.Id) || leaving.ContainsKey(item.Id))" @onchange="e => ToggleTask(item, (bool)e.Value!)"/>
                 <div class="tasktext"><div class="title">@item.Text</div><span class="pill">@item.Category</span><span class="pill priority-badge" title="Priority @item.Priority">P@(item.Priority)</span>@if (item.Daily) { <span class="pill daily-pill">Daily</span> }@if (item.DueDay is int dueDay) { <time class="pill due-pill @(Session.IsOverdue(item) ? "overdue" : "")" datetime="@DateOnly.FromDayNumber(dueDay).ToString("yyyy-MM-dd")">@DueLabel(item)</time> }</div>
-                <button class="edit-button" aria-label="@($"Edit {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => StartEdit(item)">Edit</button>
-                <button class="delete" aria-label="@($"Delete {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => Session.DeleteAsync(item)">×</button>
+                <button class="edit-button" aria-label="@($"Edit {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id) || leaving.ContainsKey(item.Id))" @onclick="() => StartEdit(item)">Edit</button>
+                <button class="delete" aria-label="@($"Delete {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id) || leaving.ContainsKey(item.Id))" @onclick="() => DeleteTask(item)">×</button>
               }
             </div>
           }
-          @if (!Session.Visible.Any()) { <div class="empty">@EmptyMessage</div> }
+          @if (!DisplayItems.Any())
+          {
+            <div class="empty expressive-empty">
+              <span class="empty-symbol" aria-hidden="true">@(Session.HasViewFilters ? "⌕" : DayIsComplete ? "✓" : "＋")</span>
+              <h3>@EmptyTitle</h3><p>@EmptyMessage</p>
+              @if (Session.HasViewFilters) { <button class="clear" @onclick="Session.ResetView">Reset filters</button> }
+              else if (Session.Ready && !DayIsComplete) { <button class="clear" @onclick="FocusComposer">Add a task</button> }
+            </div>
+          }
         </div>
-        <div class="bottom"><span>@Session.Remaining @(Session.Remaining == 1 ? "task" : "tasks") remaining</span>
-          @if (Session.ClearableCount > 0) { <button class="clear" disabled="@(!Session.CanClear)" @onclick="() => Session.ClearAsync()">Clear completed one-time tasks</button> }
+        <div class="bottom"><span @key="Session.Remaining">@Session.Remaining @(Session.Remaining == 1 ? "task" : "tasks") remaining</span>
+          @if (Session.ClearableCount > 0) { <button class="clear" disabled="@(!Session.CanClear)" @onclick="ClearTasks">Clear completed one-time tasks</button> }
         </div>
-        <p role="status" aria-live="polite" class="task-status">@Session.Message</p>
+        <p role="status" aria-live="polite" class="task-status">@(Session.Message.Length > 0 ? Session.Message : interactionMessage)</p>
         </section>
       </section>
     </main>
   }
   <footer><span>A CLEAR MIND STARTS HERE</span><span>Your tasks, wherever you sign in.</span></footer>
+  @if (Undo.Available)
+  {
+    <aside class="undo-toast glass-panel" aria-label="Undo last task change" @onmouseenter="() => undoHovered = true" @onmouseleave="() => undoHovered = false" @onfocusin="() => undoFocused = true" @onfocusout="() => undoFocused = false">
+      <span role="status">@Undo.Label</span><button class="undo-action" disabled="@undoBusy" @onclick="UndoLast">Undo</button><button class="toast-dismiss" aria-label="Dismiss undo" disabled="@undoBusy" @onclick="DismissUndo">×</button>
+    </aside>
+  }
+  <div class="motion-layer" aria-hidden="true" @ref="motionLayer"></div>
 </div>
 
 @code {
@@ -135,6 +157,29 @@
     private Task? descriptionClock;
     // A date-seeded selection stays the same on refresh and across devices on the same local date.
     private string DailyDescription => descriptions[new Random(DateOnly.FromDateTime(DateTime.Now).DayNumber).Next(descriptions.Length)];
+    private ElementReference motionRoot, motionLayer;
+    private IJSObjectReference? motion;
+    private bool soundEnabled, dayCleared, undoHovered, undoFocused, undoBusy;
+    private int undoGeneration, celebrationGeneration, accountGeneration;
+    private string interactionMessage = "";
+    private string? restoreFocusId;
+    private sealed record Departure(TodoItem Item, int Index, TaskFilter Filter, bool Done);
+    private readonly Dictionary<string, Departure> leaving = [];
+    private IEnumerable<TodoItem> DisplayItems
+    {
+        get
+        {
+            var items = Session.Visible.ToList();
+            foreach (var departure in leaving.Values.Where(d => d.Filter == Session.Filter).OrderBy(d => d.Index))
+                if (items.All(t => t.Id != departure.Item.Id)) items.Insert(Math.Clamp(departure.Index, 0, items.Count), departure.Item);
+            return items;
+        }
+    }
+    private bool ShownDone(TodoItem item) => leaving.TryGetValue(item.Id, out var departure) ? departure.Done : Session.IsDone(item);
+    private int DayRemaining => Session.Items.Count(t => !Session.IsDone(t) && (t.DueDay is null || t.DueDay <= DateOnly.FromDateTime(DateTime.Now).DayNumber));
+    private bool DayIsComplete => Session.Filter == TaskFilter.MyDay && DayRemaining == 0 && Session.Items.Any(t => Session.IsDone(t) && (t.DueDay is null || t.DueDay <= DateOnly.FromDateTime(DateTime.Now).DayNumber));
+    private string EmptyTitle => !Session.Ready ? "Getting your space ready" : Session.HasViewFilters ? "Nothing matches just yet" : DayIsComplete ? "You’re done for today." : Session.Filter switch
+    { TaskFilter.MyDay => "A little space for today", TaskFilter.Upcoming => "Nothing on the horizon", TaskFilter.Completed => "Your wins will live here", TaskFilter.Active => "Everything is taken care of", _ => "Start with one small thing" };
 
     protected override async Task OnInitializedAsync()
     {
@@ -172,7 +217,7 @@
     private string authStatus = "Connecting to sign-in…", newTask = "", category = "Personal", phone = "", code = "";
     private int phoneStage;
     private string EmptyMessage => !Session.Ready ? "Loading your tasks…" : Session.HasViewFilters ? "No tasks match this search or category. Try resetting your view." : Session.Filter switch
-    { TaskFilter.MyDay => "Nothing due today. Tasks scheduled for later are in Upcoming.", TaskFilter.Upcoming => "No upcoming tasks. Add a future date to plan ahead.", TaskFilter.Completed => "Your completed tasks will appear here.", TaskFilter.Active => "All clear. Enjoy a little breathing room.", _ => "A fresh start. Add your first task above." };
+    { TaskFilter.MyDay => DayIsComplete ? "Enjoy the breathing room. Tomorrow can wait." : "Add something for today, or find your future plans in Upcoming.", TaskFilter.Upcoming => "Give a task a future date and it will be waiting here.", TaskFilter.Completed => "Check off a task and keep a little record of your progress.", TaskFilter.Active => "Every task is checked off. Take a moment for yourself.", _ => "A thought, an errand, a big idea. Make a little room for it." };
     private DateTime? newDueDate, editDueDate;
     private static string FilterName(TaskFilter filter) => filter switch { TaskFilter.MyDay => "My day", TaskFilter.All => "All tasks", _ => filter.ToString() };
     private static int? DayNumber(DateTime? date) => date is DateTime value ? DateOnly.FromDateTime(value).DayNumber : null;
@@ -187,16 +232,25 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (focusEditor) { focusEditor = false; await editInput.FocusAsync(); }
+        if (restoreFocusId is string id && motion is not null) { restoreFocusId = null; await motion.InvokeVoidAsync("focusTask", motionRoot, id); }
         if (!firstRender) return;
         Session.Changed += Refresh; Firebase.AccountChanged += AccountChanged;
         try { await Firebase.InitializeAsync(); initialized = true; authStatus = "Choose a sign-in method to continue."; }
         catch { authStatus = "Sign-in is unavailable. Check your connection and refresh."; }
+        try
+        {
+            motion = await JS.InvokeAsync<IJSObjectReference>("import", "./js/preview-motion.js");
+            soundEnabled = await motion.InvokeAsync<bool>("attach", motionRoot, motionLayer);
+        }
+        catch (JSException) { /* Task interactions remain available if optional effects cannot load. */ }
         if (!disposed) StateHasChanged();
     }
     private void Refresh() { if (!disposed) _ = InvokeAsync(StateHasChanged); }
     private async Task AccountChanged(Account? account)
     {
+        accountGeneration++; DismissUndo(); leaving.Clear(); dayCleared = false; celebrationGeneration++; interactionMessage = "";
         CancelEdit(); newPriority = 4; newDueDate = null; newDaily = false; newTask = ""; createError = ""; phone = ""; code = ""; phoneStage = 0; authBusy = false;
+        restoreFocusId = null;
         await Session.SwitchAccountAsync(account); authStatus = "Choose a sign-in method to continue.";
         Refresh();
     }
@@ -218,7 +272,7 @@
     {
         var draft = NewDraft;
         if (string.IsNullOrWhiteSpace(draft.Text)) { createError = "Add a task name as well as a keyword."; return; }
-        createError = "";
+        createError = ""; interactionMessage = ""; dayCleared = false;
         var text = newTask; var manualDate = newDueDate; var manualPriority = newPriority; var dueDate = draft.DueDate?.ToDateTime(TimeOnly.MinValue) ?? manualDate; var account = Session.User?.Uid; newTask = ""; newDueDate = null; newPriority = 4;
         if (!await Session.AddAsync(draft.Text, category, newDaily || draft.Daily, DayNumber(dueDate), draft.Priority ?? manualPriority) && account == Session.User?.Uid && newTask.Length == 0)
         { newTask = text; if (newDueDate is null) newDueDate = manualDate; if (newPriority == 4) newPriority = manualPriority; }
@@ -246,12 +300,117 @@
     private bool focusEditor, newDaily, editDaily;
     private ElementReference editInput;
     private void StartEdit(TodoItem item) { editingId = item.Id; editText = item.Text; editCategory = item.Category; editDaily = item.Daily; editPriority = item.Priority; editDueDate = item.DueDay is int day ? DateOnly.FromDayNumber(day).ToDateTime(TimeOnly.MinValue) : null; focusEditor = true; }
-    private void CancelEdit() { editingId = null; editText = ""; editCategory = "Personal"; editDaily = false; editPriority = 4; editDueDate = null; focusEditor = false; }
+    private void CancelEdit() { restoreFocusId = editingId; editingId = null; editText = ""; editCategory = "Personal"; editDaily = false; editPriority = 4; editDueDate = null; focusEditor = false; }
     private void EditKeyDown(KeyboardEventArgs e) { if (e.Key == "Escape" && editingId is not null && !Session.IsPending(editingId)) CancelEdit(); }
     private async Task SaveEdit(TodoItem item)
     {
         var uid = Session.User?.Uid;
         if (await Session.EditAsync(item, editText, editCategory, editDaily, DayNumber(editDueDate), editPriority) && uid == Session.User?.Uid && editingId == item.Id) CancelEdit();
+    }
+    private void SwitchView(TaskFilter filter)
+    {
+        if (Session.Filter == filter) return;
+        CancelEdit(); restoreFocusId = null; interactionMessage = "";
+        Session.SetFilter(filter);
+    }
+    private async Task FocusComposer() { if (motion is not null) await motion.InvokeVoidAsync("focusComposer", motionRoot); }
+    private async Task ToggleSound()
+    {
+        if (motion is null) return;
+        soundEnabled = !soundEnabled;
+        await motion.InvokeVoidAsync("setSound", motionRoot, soundEnabled);
+    }
+    private bool CurrentAccount(string uid, int generation) => !disposed && Session.User?.Uid == uid && accountGeneration == generation;
+    private async Task ToggleTask(TodoItem item, bool done)
+    {
+        if (Session.User is not { } user || leaving.ContainsKey(item.Id) || Session.IsPending(item.Id)) return;
+        var generation = accountGeneration;
+        var before = Session.Items.FirstOrDefault(t => t.Id == item.Id);
+        if (before is null) return;
+        var dayBefore = DayRemaining;
+        var hides = done ? Session.Filter is TaskFilter.MyDay or TaskFilter.Upcoming or TaskFilter.Active : Session.Filter == TaskFilter.Completed;
+        var departure = new Departure(before, Session.Visible.ToList().FindIndex(t => t.Id == item.Id), Session.Filter, done);
+        if (hides) leaving[item.Id] = departure;
+        var success = await Session.ToggleAsync(item, done);
+        if (!CurrentAccount(user.Uid, generation)) return;
+        if (!success) { leaving.Remove(item.Id); return; }
+        Remember(user.Uid, done ? "Task completed" : "Task reopened", [before], Session.Items.Where(t => t.Id == item.Id).ToArray());
+        var celebrate = done && dayBefore > 0 && DayRemaining == 0;
+        if (celebrate) Celebrate();
+        if (done) _ = PlayCompletion(celebrate);
+        if (hides) await FinishDeparture(departure, user.Uid, generation);
+    }
+    private async Task DeleteTask(TodoItem item)
+    {
+        if (Session.User is not { } user || leaving.ContainsKey(item.Id) || Session.IsPending(item.Id)) return;
+        var generation = accountGeneration;
+        var before = Session.Items.FirstOrDefault(t => t.Id == item.Id);
+        if (before is null) return;
+        var departure = new Departure(before, Session.Visible.ToList().FindIndex(t => t.Id == item.Id), Session.Filter, Session.IsDone(item));
+        leaving[item.Id] = departure;
+        if (!await Session.DeleteAsync(item)) { leaving.Remove(item.Id); return; }
+        if (!CurrentAccount(user.Uid, generation)) return;
+        Remember(user.Uid, "Task deleted", [before], []);
+        await FinishDeparture(departure, user.Uid, generation);
+    }
+    private async Task FinishDeparture(Departure departure, string uid, int generation)
+    {
+        StateHasChanged();
+        try { await Task.Delay(220, descriptionLifetime.Token); } catch (OperationCanceledException) { return; }
+        if (CurrentAccount(uid, generation) && ReferenceEquals(leaving.GetValueOrDefault(departure.Item.Id), departure)) leaving.Remove(departure.Item.Id);
+    }
+    private async Task PlayCompletion(bool celebrate)
+    {
+        try { if (motion is not null) await motion.InvokeVoidAsync("play", motionRoot, celebrate ? "celebrate" : "complete"); }
+        catch (JSException) { /* Optional sound must not delay task state or exits. */ }
+    }
+    private async Task ClearTasks()
+    {
+        if (Session.User is not { } user || !Session.CanClear) return;
+        var generation = accountGeneration;
+        var before = Session.Items.Where(t => t.Done && !t.Daily).ToArray();
+        if (await Session.ClearAsync() && CurrentAccount(user.Uid, generation)) Remember(user.Uid, $"{before.Length} completed {(before.Length == 1 ? "task" : "tasks")} cleared", before, []);
+    }
+    private void Remember(string uid, string label, TodoItem[] before, TodoItem[] after)
+    {
+        Undo.Remember(uid, label, before, after); interactionMessage = "";
+        undoHovered = undoFocused = false;
+        _ = ExpireUndo(++undoGeneration);
+    }
+    private async Task ExpireUndo(int generation)
+    {
+        var remaining = 10000;
+        try
+        {
+            while (remaining > 0 && generation == undoGeneration)
+            {
+                await Task.Delay(250, descriptionLifetime.Token);
+                if (!undoHovered && !undoFocused && !undoBusy) remaining -= 250;
+            }
+            if (!disposed && generation == undoGeneration) await InvokeAsync(() => { Undo.Clear(); StateHasChanged(); });
+        }
+        catch (OperationCanceledException) { }
+    }
+    private void DismissUndo() { undoGeneration++; Undo.Clear(); }
+    private async Task UndoLast()
+    {
+        if (undoBusy || !Undo.Available) return;
+        undoBusy = true; undoGeneration++;
+        var generation = accountGeneration;
+        var success = await Undo.UndoAsync(Session.User?.Uid);
+        if (generation == accountGeneration)
+        {
+            leaving.Clear(); dayCleared = false; celebrationGeneration++;
+            interactionMessage = success ? "Change undone." : "This task has changed since. Nothing was overwritten.";
+        }
+        undoBusy = false;
+    }
+    private void Celebrate() { dayCleared = true; _ = EndCelebration(++celebrationGeneration); }
+    private async Task EndCelebration(int generation)
+    {
+        try { await Task.Delay(2800, descriptionLifetime.Token); }
+        catch (OperationCanceledException) { return; }
+        if (!disposed && generation == celebrationGeneration) await InvokeAsync(() => { dayCleared = false; StateHasChanged(); });
     }
     private async Task OpenPhone() { await Firebase.ResetPhoneAsync(); phoneStage = 1; code = ""; authStatus = "Enter your phone number to receive a verification code."; }
     private async Task SendCode()
@@ -273,8 +432,11 @@
     {
         disposed = true;
         descriptionLifetime.Cancel();
+        Undo.Clear();
         if (descriptionClock is not null) await descriptionClock;
         descriptionLifetime.Dispose();
-        Session.Changed -= Refresh; Firebase.AccountChanged -= AccountChanged; await Session.DisposeAsync();
+        Session.Changed -= Refresh; Firebase.AccountChanged -= AccountChanged;
+        if (motion is not null) { await motion.InvokeVoidAsync("detach", motionRoot); await motion.DisposeAsync(); }
+        await Session.DisposeAsync();
     }
 }

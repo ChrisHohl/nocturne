@@ -14,6 +14,9 @@ Open `http://127.0.0.1:5180`. The script watches for changes; refresh the browse
 
 - Change **`src/Nocturne.Preview/Pages/Dashboard.razor`** for layout experiments. It is a copy, separate from the production dashboard.
 - Change **`src/Nocturne.Preview/wwwroot/preview-theme.css`** for colors, fonts, spacing, and other aesthetic overrides. The live app never loads this file.
+- Preview motion lives in **`src/Nocturne.Preview/wwwroot/js/preview-motion.js`**. Task-view tabs crossfade; task cards animate into place and expand for editing. Reduced-motion preferences disable movement.
+- Completing, reopening, deleting, or clearing tasks offers **Undo** for 10 seconds, paused while hovered or focused. Undo preserves the original task fields and refuses to overwrite a newer change. Resetting or switching the demo account clears undo.
+- Sound starts off. The speaker button enables quiet completion tones; only this preference is saved in browser storage. Demo tasks still remain in memory and never connect to Firebase.
 - The banner provides **Reset demo**, **Empty list**, **Sign-in view**, and **Demo tasks**. Every account and task is fake. Changes last only until refresh and never touch Firebase or browser-local production tasks. The Google button in the preview also uses the fake account.
 - The preview references the real core logic and keyword component, but has its own in-memory backend. Its preview-local static assets exclude `firebase-bridge.js` and `appsettings.json`; CI checks this packaging boundary.
 - For another design direction, create a branch from this sandbox: `git switch -c codex/layout-glass`. Keep experiments under `Nocturne.Preview`.

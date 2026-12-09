@@ -364,3 +364,57 @@
   .preview-surface *, .preview-surface *::before, .preview-surface *::after { transition: none !important; animation: none !important; }
   .preview-surface .task:hover { transform: none; }
 }
+
+/* A shared motion vocabulary: tactile controls, rigid glass, soft landings. */
+.preview-surface button { transition: transform 100ms ease-out, box-shadow 180ms ease-out, color 160ms ease-out, border-color 160ms ease-out; touch-action: manipulation; }
+.preview-surface button:active:not(:disabled) { transform: scale(.96); }
+.preview-surface .entry .add:active:not(:disabled) { transform: scale(.96, .94); }
+.preview-surface .sound-toggle { display: grid; place-items: center; flex: none; width: 34px; height: 36px; padding: 7px; border: 1px solid var(--line); border-radius: 12px; color: var(--quiet); background: var(--inset); }
+.preview-surface .sound-toggle svg { width: 19px; height: 19px; }
+.preview-surface .sound-toggle[aria-pressed="true"] { color: var(--cyan); border-color: var(--cyan-light); box-shadow: 0 0 12px #6eeeff15; }
+.preview-surface .sound-toggle:hover { color: var(--ink); }
+.preview-surface .entry:focus-within { box-shadow: inset 0 1px 4px #00000014, 0 0 20px #6eeeff18; }
+.preview-surface .entry:focus-within::before { background: linear-gradient(125deg, var(--pink-light), var(--cyan-light)); }
+.preview-surface .tabs { position: relative; }
+.preview-surface .tabs button.active::before { display: none; }
+.preview-surface .tab-indicator { position: absolute; left: 0; bottom: 7px; height: 2px; border-radius: 8px; background: linear-gradient(90deg, var(--neon-pink), var(--neon-cyan)); box-shadow: 0 0 9px #ff77df55; pointer-events: none; }
+.preview-surface .task { transform-origin: 50% 50%; }
+.preview-surface .task.is-editing { align-items: start; border-color: var(--cyan-light); box-shadow: inset 0 1px 0 var(--shine), 0 0 22px #6eeeff0f, 0 14px 32px var(--shadow); }
+.preview-surface .task-editor { min-width: 0; }
+.preview-surface .task-editor label { flex: 1 1 125px; }
+.preview-surface .task-editor label:first-child { flex-basis: 100%; }
+.preview-surface .task-editor label.daily-option { flex: 1 1 140px; }
+.preview-surface .task-editor .edit-actions { flex-basis: 100%; justify-content: flex-end; }
+.preview-surface .task.is-leaving { pointer-events: none; animation: task-leave 220ms cubic-bezier(.4,0,.7,1) both; }
+.preview-surface .check { position: relative; transition: background-color 140ms ease-out, border-color 140ms ease-out, box-shadow 160ms ease-out; }
+.preview-surface .check::before { content: ""; position: absolute; inset: -11px; }
+.preview-surface .check:hover:not(:disabled) { background-color: #c0addf25; box-shadow: 0 0 0 4px #c0addf13; }
+.preview-surface .check:active:not(:disabled) { transform: scale(.88); }
+.preview-surface .check:checked::after { animation: check-draw 180ms ease-out both; }
+.preview-surface .is-leaving .check:checked { animation: check-settle 220ms ease-out; }
+.preview-surface .title { transition: color 180ms ease-out; }
+.preview-surface .bottom > span { animation: count-settle 160ms ease-out; }
+.preview-surface .expressive-empty { padding: 42px 20px; border: 1px solid var(--line); }
+.preview-surface .empty-symbol { display: grid; place-items: center; margin: 0 auto 18px; width: 54px; height: 54px; border: 1px solid var(--line); border-radius: 19px; background: var(--inset); box-shadow: inset 0 1px 0 var(--shine); color: var(--cyan); font-size: 29px; }
+.preview-surface .expressive-empty h3 { margin: 0 0 8px; color: var(--ink); font-size: 20px; font-weight: 650; }
+.preview-surface .expressive-empty p { max-width: 38ch; margin: 0 auto; line-height: 1.7; font-size: 14px; }
+.preview-surface .expressive-empty button { margin-top: 18px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.preview-surface .undo-toast { display: flex; align-items: center; gap: 16px; position: fixed; z-index: 80; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; width: max-content; max-width: calc(100vw - 32px); padding: 13px 16px 13px 20px; border-radius: 19px; background: color-mix(in srgb, var(--page) 80%, transparent); backdrop-filter: blur(24px); transform: translateX(-50%); animation: toast-arrive 200ms ease-out; }
+.preview-surface .undo-toast > span { color: var(--ink); font-size: 14px; }
+.preview-surface .undo-action { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--cyan); background: var(--inset); font-weight: 800; }
+.preview-surface .toast-dismiss { padding: 4px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 23px; }
+.preview-surface .motion-layer { position: fixed; inset: 0; z-index: 60; pointer-events: none; }
+.preview-surface .outgoing-view { position: absolute; display: grid; gap: 13px; pointer-events: none; }
+.preview-surface .celebration { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; color: var(--muted); font-size: 14px; animation: celebration-arrive 300ms ease-out; }
+.preview-surface .celebration > span { color: var(--pink); font-size: 22px; }
+.preview-surface .celebration strong { color: var(--ink); }
+.preview-surface .is-celebrating::before { background-size: 250% 100%; animation: celebration-rim 1400ms ease-in-out 2; }
+@keyframes task-leave { 0%, 25% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.985); } }
+@keyframes check-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes check-settle { 0% { transform: scale(.9); } 55% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes count-settle { from { opacity: .55; } to { opacity: 1; } }
+@keyframes toast-arrive { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes celebration-arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes celebration-rim { 0%, 100% { background-position: 0% 50%; filter: drop-shadow(0 0 2px #ff77df20); } 50% { background-position: 100% 50%; filter: drop-shadow(0 0 9px #6eeeff80); } }
+@media (max-width: 720px) { .preview-surface .header-actions { gap: 8px; } }
+@media (max-width: 500px) { .preview-surface .undo-toast { gap: 9px; padding-left: 14px; } .preview-surface .undo-toast > span { font-size: 13px; } }

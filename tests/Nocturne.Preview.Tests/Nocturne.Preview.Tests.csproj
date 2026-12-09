@@ -3,5 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Nocturne.Core/Nocturne.Core.csproj" />
     <Compile Include="../../src/Nocturne.Preview/Services/FirebaseClient.cs" Link="PreviewBackend.cs" />
+    <Compile Include="../../src/Nocturne.Preview/Services/PreviewUndo.cs" Link="PreviewUndo.cs" />
   </ItemGroup>
 </Project>

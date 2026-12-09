@@ -49,6 +49,17 @@ public sealed class FirebaseClient : ITaskBackend, IClientStorage, IAsyncDisposa
     { Check(uid); foreach (var id in ids) if (items.TryGetValue(id, out var item) && item.Done && !item.Daily) items.Remove(id); Emit(); return Task.CompletedTask; }
     public Task ImportBatchAsync(string uid, TodoItem[] tasks)
     { Check(uid); foreach (var item in tasks) items.TryAdd(item.Id, item); Emit(); return Task.CompletedTask; }
+    public Task<bool> RestoreAsync(string uid, TodoItem[] before, TodoItem[] expected)
+    {
+        Check(uid);
+        var ids = before.Concat(expected).Select(t => t.Id).Distinct().ToArray();
+        var expectedById = expected.ToDictionary(t => t.Id);
+        if (ids.Any(id => items.GetValueOrDefault(id) != expectedById.GetValueOrDefault(id))) return Task.FromResult(false);
+        foreach (var id in ids) items.Remove(id);
+        foreach (var item in before) items[item.Id] = item;
+        Emit();
+        return Task.FromResult(true);
+    }
     public Task<string?> GetAsync(string key) => Task.FromResult(storage.GetValueOrDefault(key));
     public Task SetAsync(string key, string value) { storage[key] = value; return Task.CompletedTask; }
     public async Task ResetDemoAsync() { Seed(); storage.Clear(); await ChangeAccountAsync(DemoAccount); }
