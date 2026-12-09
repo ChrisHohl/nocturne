@@ -57,10 +57,10 @@
         </form>
         <div class="schedule-options">
           <label class="daily-option"><input type="checkbox" checked="@(newDaily || NewDraft.Daily)" @onchange="e => newDaily = (bool)e.Value!" disabled="@(!Session.Ready || NewDraft.Daily)" /> Repeat daily <span>Returns each new day</span></label>
-          <label class="schedule-date">@(newDaily || NewDraft.Daily ? "Start date" : "Due date")<input type="date" @bind="newDueDate" disabled="@(!Session.Ready)" /></label>
-          @if (newDueDate is not null) { <button class="clear" type="button" @onclick="() => newDueDate = null">Remove date</button> }
+          <label class="schedule-date">@(newDaily || NewDraft.Daily ? "Start date" : "Due date")<input type="date" @bind="ComposerDueDate" disabled="@(!Session.Ready || NewDraft.DueDate is not null)" /></label>
+          @if (newDueDate is not null && NewDraft.DueDate is null) { <button class="clear" type="button" @onclick="() => newDueDate = null">Remove date</button> }
         </div>
-        <p id="new-task-help" class="keyword-help" role="status">@(NewDraft.Daily ? "Daily keyword detected. It will be removed from the name when saved. Remove the keyword to turn it off." : "Tip: type daily or every day to make a repeating task.")</p>
+        <p id="new-task-help" class="keyword-help" role="status">@KeywordHelp</p>
         @if (createError.Length > 0) { <p class="keyword-error" role="alert">@createError</p> }
         <nav class="tabs" aria-label="Filter tasks">
           @foreach (var filter in new[] { TaskFilter.MyDay, TaskFilter.Upcoming, TaskFilter.All, TaskFilter.Active, TaskFilter.Completed })
@@ -212,11 +212,24 @@
         var draft = NewDraft;
         if (string.IsNullOrWhiteSpace(draft.Text)) { createError = "Add a task name as well as a keyword."; return; }
         createError = "";
-        var text = newTask; var dueDate = newDueDate; var account = Session.User?.Uid; newTask = ""; newDueDate = null;
+        var text = newTask; var manualDate = newDueDate; var dueDate = draft.DueDate?.ToDateTime(TimeOnly.MinValue) ?? manualDate; var account = Session.User?.Uid; newTask = ""; newDueDate = null;
         if (!await Session.AddAsync(draft.Text, category, newDaily || draft.Daily, DayNumber(dueDate)) && account == Session.User?.Uid && newTask.Length == 0)
-        { newTask = text; if (newDueDate is null) newDueDate = dueDate; }
+        { newTask = text; if (newDueDate is null) newDueDate = manualDate; }
     }
     private TaskKeywordDraft NewDraft => TaskKeywords.Parse(newTask);
+    private DateTime? ComposerDueDate { get => NewDraft.DueDate?.ToDateTime(TimeOnly.MinValue) ?? newDueDate; set => newDueDate = value; }
+    private string KeywordHelp
+    {
+        get
+        {
+            var draft = NewDraft;
+            if (draft.Settings.Count == 0) return "Try tomorrow, next week, Friday, 12/10, or daily.";
+            var settings = new List<string>();
+            if (draft.Daily) settings.Add("Repeats daily");
+            if (draft.DueDate is DateOnly date) settings.Add("Scheduled for " + date.ToString("ddd, MMM d, yyyy"));
+            return string.Join(" · ", settings) + ". Keywords are removed on save; remove them to change the settings." + (draft.DateCount > 1 ? " Last date wins." : "");
+        }
+    }
     private string createError = "";
     private string? editingId;
     private string editText = "", editCategory = "Personal";

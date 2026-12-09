@@ -15,6 +15,48 @@ foreach (var (input, name, isDaily) in new (string,string,bool)[] {
 }
 Check(!TaskKeywords.Parse("Water plants").Daily,"Removing a keyword retained its setting");
 Check(TaskKeywords.Parse("daily Read every day").Settings.Count==1,"Repeated keywords duplicated settings");
+var keywordToday = new DateOnly(2026,12,9);
+foreach (var (input, name, expected) in new (string,string,DateOnly?)[] {
+    ("Read today","Read",new(2026,12,9)),
+    ("Read TOMORROW","Read",new(2026,12,10)),
+    ("Read day after tomorrow","Read",new(2026,12,11)),
+    ("Pay rent next week","Pay rent",new(2026,12,16)),
+    ("Pay rent next month","Pay rent",new(2027,1,9)),
+    ("Read in 3 days","Read",new(2026,12,12)),
+    ("Read in 2 weeks","Read",new(2026,12,23)),
+    ("Read Friday","Read",new(2026,12,11)),
+    ("Read on Monday","Read",new(2026,12,14)),
+    ("Read Wednesday","Read",new(2026,12,9)),
+    ("Read next Wednesday","Read",new(2026,12,16)),
+    ("Read 12/10","Read",new(2026,12,10)),
+    ("Read 12/8","Read",new(2027,12,8)),
+    ("Read due 12/10/2027","Read",new(2027,12,10)),
+    ("Read 2026-12-08","Read",new(2026,12,8)),
+    ("Read 2/29","Read",new(2028,2,29)),
+    ("Read 2/30","Read 2/30",null),
+    ("Read 13/10","Read 13/10",null),
+    ("Read 2/29/2027","Read 2/29/2027",null),
+    ("Read 2026-02-30","Read 2026-02-30",null),
+    ("Read 12/10/26","Read 12/10/26",null),
+    ("tomorrowland","tomorrowland",null),
+    ("fridayish","fridayish",null),
+    ("Open https://example.com/12/10","Open https://example.com/12/10",null)
+}) {
+    var parsed=TaskKeywords.Parse(input,keywordToday);
+    Check(parsed.Text==name && parsed.DueDate==expected,"Date keyword failed: "+input);
+    Check(string.Concat(parsed.Parts.Select(part=>part.Text))==input,"Date highlighting altered input: "+input);
+    Check(parsed.Settings.Contains(TaskSetting.DueDate)==(expected is not null),"Invalid date was highlighted: "+input);
+}
+var combined=TaskKeywords.Parse("Stretch daily starting tomorrow",keywordToday);
+Check(combined.Daily && combined.DueDate==keywordToday.AddDays(1) && combined.Text=="Stretch","Daily and date settings did not combine");
+var conflict=TaskKeywords.Parse("Read tomorrow next week",keywordToday);
+Check(conflict.DueDate==keywordToday.AddDays(7) && conflict.DateCount==2 && conflict.Text=="Read","Last date did not win");
+Check(TaskKeywords.Parse("tomorrow",keywordToday).Text=="","Date-only input created a task name");
+Check(TaskKeywords.Parse("Read",keywordToday).DueDate is null,"Removing date keyword retained scheduling");
+Check(TaskKeywords.Parse("Read next month",new(2027,1,31)).DueDate==new DateOnly(2027,2,28),"Month-end scheduling failed");
+Check(TaskKeywords.Parse("Read 12/31",new(2026,12,31)).DueDate==new DateOnly(2026,12,31),"Yearless same-day date rolled forward");
+Check(TaskKeywords.Parse("Read 1/1",new(2026,12,31)).DueDate==new DateOnly(2027,1,1),"Year boundary failed");
+Check(TaskKeywords.Parse("Read tomorrow",DateOnly.MaxValue).DueDate is null,"Date overflow was not handled");
 var cloud = new FakeCloud(); var storage = new MemoryStorage();
 var today = new DateOnly(2026,12,9);
 storage.Values["nocturne-todos-v2:alice"] = "[{\"id\":\"local\",\"text\":\"Saved task\",\"category\":\"Work\",\"done\":false}]";
@@ -26,6 +68,9 @@ cloud.Emit([], false); Check(session.Ready, "Server snapshot did not unlock task
 Check(!await session.AddAsync(" ","Personal") && !await session.AddAsync(new('x',241),"Personal") && !await session.AddAsync("Task","Admin"), "Validation failed");
 Check(await session.AddAsync("  A task  ","Personal"), "Add failed");
 Check(cloud.Added!.Text == "A task", "Whitespace not normalized");
+var datedDraft=TaskKeywords.Parse("Water plants every day tomorrow",keywordToday);
+Check(await session.AddAsync(datedDraft.Text,"Personal",datedDraft.Daily,datedDraft.DueDate?.DayNumber)
+    && cloud.Added!.Text=="Water plants" && cloud.Added.Daily && cloud.Added.DueDay==keywordToday.AddDays(1).DayNumber,"Date keywords were not saved as task settings");
 cloud.Emit([new("a","A","Personal",false,200),new("b","B","Work",true,100)], false);
 Check(session.Items[0].Id == "b" && session.Completed == 1 && session.Percent == 50, "Sorting or stats failed");
 session.SetFilter(TaskFilter.Active);Check(session.Visible.Single().Id=="a", "Active filter failed");

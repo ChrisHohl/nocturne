@@ -59,3 +59,4 @@ h1{font-weight:700;letter-spacing:-1.8px;line-height:1.12}
 .schedule-date input{padding:9px 12px;min-height:42px;border:1px solid var(--line);border-radius:12px;background:#100d29;color:#f3f2ff;font:inherit;max-width:100%}
 .due-pill{color:#bdb6ff;border-color:#9383ff50;background:#9383ff0c;margin-left:6px}.due-pill.overdue{color:#ffb4d9;border-color:#ff77a855;background:#ff77a80a}
 .tabs{overflow-x:auto;scrollbar-width:thin}.tabs button{white-space:nowrap;flex-shrink:0}.tabs .count{flex-shrink:0}
+.keyword-mirror mark.date-keyword{background:#aa91ff30;color:#d5c7ff;box-shadow:0 1px 0 #aa91ff99}
