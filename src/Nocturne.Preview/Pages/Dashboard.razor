@@ -9,7 +9,7 @@
 
 <div class="shell">
   <header class="app-header glass-panel">
-    <div class="brand"><span class="mark">n</span>nocturne<span class="brand-suffix">/ todo</span></div>
+    <div class="brand"><span class="mark">p</span>psycho core<span class="brand-suffix">/ todo</span></div>
     <p class="daily-quote" aria-label="Daily quote">@DailyDescription</p>
     <div class="header-actions">
     <button class="mode-toggle" type="button" @onclick="() => ThemeToggled.InvokeAsync()" aria-label="@(LightMode ? "Switch to dark mode" : "Switch to light mode")">
@@ -24,9 +24,9 @@
   @if (Session.User is null)
   {
     <section class="auth-panel glass-panel" aria-labelledby="auth-title">
-      <div class="auth-art" aria-hidden="true"><div class="glass-emblem"><span>n</span></div></div>
+      <div class="auth-art" aria-hidden="true"><div class="glass-emblem"><span>p</span></div></div>
       <div class="eyebrow">YOUR SPACE TO FOCUS</div><h1 id="auth-title">A little clarity.<br/>Just for you.</h1>
-      <p class="sub">Sign in to start your day with Nocturne.</p>
+      <p class="sub">Sign in to start your day with psycho core.</p>
       <div class="auth-options">
         <button disabled="@(!initialized || authBusy)" @onclick='() => SignIn("google")'>Continue with Google</button>
         @if (Firebase.AppleEnabled) { <button disabled="@(!initialized || authBusy)" @onclick='() => SignIn("apple")'>Continue with Apple</button> }
