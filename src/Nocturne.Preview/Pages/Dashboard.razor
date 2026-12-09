@@ -1,0 +1,275 @@
+@using System.Text.RegularExpressions
+@using Nocturne.Core
+@using Nocturne.Client.Services
+@using Nocturne.Client.Shared
+@inject FirebaseClient Firebase
+@inject TaskSession Session
+@inject HttpClient Http
+@implements IAsyncDisposable
+
+<div class="shell">
+  <header>
+    <div class="brand"><span class="mark">n</span>nocturne<span class="brand-suffix">/ todo</span></div>
+    @if (Session.User is null) { <span class="tag">LESS NOISE. MORE FOCUS.</span> }
+    else { <div id="account"><span id="account-name">@Session.User.DisplayName</span><button class="clear" disabled="@authBusy" @onclick="SignOut">Sign out</button></div> }
+  </header>
+  @if (Session.User is null)
+  {
+    <section class="auth-panel" aria-labelledby="auth-title">
+      <div class="auth-art" aria-hidden="true"><img src="images/glitch-orb.svg" alt="" /></div>
+      <div class="eyebrow">YOUR SPACE TO FOCUS</div><h1 id="auth-title">A little clarity.<br/>Just for you.</h1>
+      <p class="sub">Sign in to start your day with Nocturne.</p>
+      <div class="auth-options">
+        <button disabled="@(!initialized || authBusy)" @onclick='() => SignIn("google")'>Continue with Google</button>
+        @if (Firebase.AppleEnabled) { <button disabled="@(!initialized || authBusy)" @onclick='() => SignIn("apple")'>Continue with Apple</button> }
+        @if (Firebase.PhoneEnabled) { <button disabled="@(!initialized || authBusy)" @onclick="OpenPhone">Continue with phone</button> }
+      </div>
+      @if (phoneStage == 1)
+      {
+        <form id="phone-form" @onsubmit="SendCode" @onsubmit:preventDefault>
+          <label for="phone-number">Phone number, including country code</label>
+          <input id="phone-number" type="tel" @bind="phone" autocomplete="tel" placeholder="+1 555 123 4567" required maxlength="16"/>
+          <p class="auth-note">Google receives and stores your phone number for spam and abuse prevention. Standard message rates may apply.</p>
+          <div id="recaptcha"></div><button disabled="@authBusy" type="submit">Send verification code</button>
+        </form>
+      }
+      @if (phoneStage == 2)
+      {
+        <form id="code-form" @onsubmit="VerifyCode" @onsubmit:preventDefault>
+          <label for="verification-code">Verification code</label><input id="verification-code" @bind="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required/>
+          <button disabled="@authBusy" type="submit">Verify and sign in</button><button disabled="@authBusy" type="button" @onclick="OpenPhone">Use a different number</button>
+        </form>
+      }
+      <p id="auth-status" role="status" aria-live="polite">@authStatus</p>
+      <p class="auth-note">Your tasks, saved to your account and synced across devices.</p>
+    </section>
+  }
+  else
+  {
+    <main class="layout">
+      <section>
+        <div class="eyebrow">@DateTime.Now.ToString("dddd, MMMM d").ToUpperInvariant()</div>
+        <h1>Make room for<br/>what matters.</h1><p class="sub">@DailyDescription</p>
+        <form class="entry" @onsubmit="AddTask" @onsubmit:preventDefault>
+          <TaskKeywordInput @bind-Value="newTask" Disabled="@(!Session.Ready)" />
+          <select class="category" aria-label="Task category" @bind="category" disabled="@(!Session.Ready)"><option>Personal</option><option>Work</option></select>
+          <button class="add" disabled="@(!Session.Ready)">+ Add task</button>
+        </form>
+        <div class="schedule-options">
+          <label class="schedule-date">Priority<select class="category priority-choice priority-@ComposerPriority" @bind="ComposerPriority" disabled="@(!Session.Ready || NewDraft.Priority is not null)"><option value="4">P4 · Lowest</option><option value="3">P3 · Low</option><option value="2">P2 · High</option><option value="1">P1 · Highest</option></select></label>
+          <label class="daily-option"><input type="checkbox" checked="@(newDaily || NewDraft.Daily)" @onchange="e => newDaily = (bool)e.Value!" disabled="@(!Session.Ready || NewDraft.Daily)" /> Repeat daily <span>Returns each new day</span></label>
+          <label class="schedule-date">@(newDaily || NewDraft.Daily ? "Start date" : "Due date")<input type="date" @bind="ComposerDueDate" disabled="@(!Session.Ready || NewDraft.DueDate is not null)" /></label>
+          @if (newDueDate is not null && NewDraft.DueDate is null) { <button class="clear" type="button" @onclick="() => newDueDate = null">Remove date</button> }
+        </div>
+        <p id="new-task-help" class="keyword-help" role="status">@KeywordHelp</p>
+        @if (createError.Length > 0) { <p class="keyword-error" role="alert">@createError</p> }
+        <nav class="tabs" aria-label="Filter tasks">
+          @foreach (var filter in new[] { TaskFilter.MyDay, TaskFilter.Upcoming, TaskFilter.All, TaskFilter.Active, TaskFilter.Completed })
+          { <button type="button" class="@(Session.Filter == filter ? "active" : "")" aria-pressed="@(Session.Filter == filter ? "true" : "false")" @onclick="() => Session.SetFilter(filter)">@FilterName(filter)</button> }
+          <span class="count">@Session.Items.Count total</span>
+        </nav>
+        <div class="task-tools">
+          <label class="task-search">Search tasks<input type="search" placeholder="Find a task…" @bind="Session.Search" @bind:event="oninput" /></label>
+          <label>Category<select class="category" @bind="Session.CategoryFilter"><option value="All">All categories</option><option>Personal</option><option>Work</option></select></label>
+          <label>Sort by<select class="category" @bind="Session.Sort"><option value="@TaskSort.Priority">Priority</option><option value="@TaskSort.Oldest">Oldest first</option><option value="@TaskSort.Newest">Newest first</option><option value="@TaskSort.Alphabetical">A–Z</option><option value="@TaskSort.DueDate">Due date</option></select></label>
+        </div>
+        @if (Session.HasViewFilters)
+        { <div class="view-summary"><span role="status">@Session.Visible.Count() matching tasks</span><button class="clear" @onclick="Session.ResetView">Reset view</button></div> }
+        <p class="auth-note" role="status" aria-live="polite">@Session.SyncStatus</p>
+        @if (Session.ImportCount > 0) { <button class="clear" disabled="@(!Session.CanImport)" @onclick="Session.ImportAsync">Import @Session.ImportCount saved tasks from this device</button> }
+        <div id="list">
+          @foreach (var item in Session.Visible)
+          {
+            <div @key="item.Id" class="task priority-@item.Priority @(Session.IsDone(item) ? "done" : "")">
+              @if (editingId == item.Id)
+              {
+                <form class="task-editor" @onsubmit="() => SaveEdit(item)" @onsubmit:preventDefault @onkeydown="EditKeyDown">
+                  <label>Task name<input @ref="editInput" @bind="editText" @bind:event="oninput" maxlength="240" required disabled="@Session.IsPending(item.Id)" /></label>
+                  <label>Category<select class="category" @bind="editCategory" disabled="@Session.IsPending(item.Id)"><option>Personal</option><option>Work</option></select></label>
+                  <label>Priority<select class="category priority-choice priority-@editPriority" @bind="editPriority" disabled="@Session.IsPending(item.Id)"><option value="4">P4 · Lowest</option><option value="3">P3 · Low</option><option value="2">P2 · High</option><option value="1">P1 · Highest</option></select></label>
+                  <label class="daily-option"><input type="checkbox" @bind="editDaily" disabled="@Session.IsPending(item.Id)" /> Repeat daily</label>
+                  <label class="schedule-date">@(editDaily ? "Start date" : "Due date")<input type="date" @bind="editDueDate" disabled="@Session.IsPending(item.Id)" /></label>
+                  @if (editDueDate is not null) { <button class="clear" type="button" @onclick="() => editDueDate = null" disabled="@Session.IsPending(item.Id)">Remove date</button> }
+                  @if (editDaily != item.Daily) { <p class="recurrence-note">Changing repeat starts this task as active.</p> }
+                  <div class="edit-actions"><button class="add" type="submit" disabled="@(!Session.Ready || Session.IsPending(item.Id) || string.IsNullOrWhiteSpace(editText))">Save</button><button class="clear" type="button" @onclick="CancelEdit" disabled="@Session.IsPending(item.Id)">Cancel</button></div>
+                </form>
+              }
+              else
+              {
+                <input class="check" type="checkbox" checked="@Session.IsDone(item)" aria-label="@($"Mark {item.Text} {(Session.IsDone(item) ? "active" : "complete")}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onchange="e => Session.ToggleAsync(item, (bool)e.Value!)"/>
+                <div class="tasktext"><div class="title">@item.Text</div><span class="pill">@item.Category</span><span class="pill priority-badge" title="Priority @item.Priority">P@(item.Priority)</span>@if (item.Daily) { <span class="pill daily-pill">Daily</span> }@if (item.DueDay is int dueDay) { <time class="pill due-pill @(Session.IsOverdue(item) ? "overdue" : "")" datetime="@DateOnly.FromDayNumber(dueDay).ToString("yyyy-MM-dd")">@DueLabel(item)</time> }</div>
+                <button class="edit-button" aria-label="@($"Edit {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => StartEdit(item)">Edit</button>
+                <button class="delete" aria-label="@($"Delete {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => Session.DeleteAsync(item)">×</button>
+              }
+            </div>
+          }
+          @if (!Session.Visible.Any()) { <div class="empty">@EmptyMessage</div> }
+        </div>
+        <div class="bottom"><span>@Session.Remaining @(Session.Remaining == 1 ? "task" : "tasks") remaining</span>
+          @if (Session.ClearableCount > 0) { <button class="clear" disabled="@(!Session.CanClear)" @onclick="() => Session.ClearAsync()">Clear completed one-time tasks</button> }
+        </div>
+        <p role="status" aria-live="polite" class="task-status">@Session.Message</p>
+      </section>
+      <aside class="aside">
+        <div class="graphic" aria-hidden="true"><img src="images/glitch-orb.svg" alt="" /></div>
+        <div class="card"><h2>Your momentum <span class="signal" aria-hidden="true">✦</span></h2><div class="stat">@Session.Percent% <small>complete</small></div>
+          <div class="bar"><span style="width:@(Session.Percent)%"></span></div>
+          <p>@MomentumMessage</p></div>
+        <p class="quote">“The secret of getting ahead<br/>is getting started.”</p>
+      </aside>
+    </main>
+  }
+  <footer><span>A CLEAR MIND STARTS HERE</span><span>Your tasks, wherever you sign in.</span></footer>
+</div>
+
+@code {
+    private const string DefaultDescription = "A little clarity for your day. One task at a time.";
+    private string[] descriptions = [DefaultDescription];
+    private readonly CancellationTokenSource descriptionLifetime = new();
+    private Task? descriptionClock;
+    // A date-seeded selection stays the same on refresh and across devices on the same local date.
+    private string DailyDescription => descriptions[new Random(DateOnly.FromDateTime(DateTime.Now).DayNumber).Next(descriptions.Length)];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var loaded = await Http.GetFromJsonAsync<string?[]>("randomDescriptionOfTheDay.json", descriptionLifetime.Token);
+            var entries = loaded?.Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => text!.Trim()).ToArray();
+            if (entries is { Length: > 0 }) descriptions = entries;
+        }
+        catch (Exception error) when (error is HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
+        {
+            // Keep the original description if the editable file is unavailable or invalid.
+        }
+        if (!disposed) descriptionClock = RefreshDescriptionAsync();
+    }
+
+    private async Task RefreshDescriptionAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        var day = DateOnly.FromDateTime(DateTime.Now);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(descriptionLifetime.Token))
+            {
+                var today = DateOnly.FromDateTime(DateTime.Now);
+                if (today == day) continue;
+                day = today;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private bool initialized, authBusy, disposed;
+    private string authStatus = "Connecting to sign-in…", newTask = "", category = "Personal", phone = "", code = "";
+    private int phoneStage;
+    private string EmptyMessage => !Session.Ready ? "Loading your tasks…" : Session.HasViewFilters ? "No tasks match this search or category. Try resetting your view." : Session.Filter switch
+    { TaskFilter.MyDay => "Nothing due today. Tasks scheduled for later are in Upcoming.", TaskFilter.Upcoming => "No upcoming tasks. Add a future date to plan ahead.", TaskFilter.Completed => "Your completed tasks will appear here.", TaskFilter.Active => "All clear. Enjoy a little breathing room.", _ => "A fresh start. Add your first task above." };
+    private DateTime? newDueDate, editDueDate;
+    private static string FilterName(TaskFilter filter) => filter switch { TaskFilter.MyDay => "My day", TaskFilter.All => "All tasks", _ => filter.ToString() };
+    private static int? DayNumber(DateTime? date) => date is DateTime value ? DateOnly.FromDateTime(value).DayNumber : null;
+    private static string DueLabel(TodoItem item)
+    {
+        var date = DateOnly.FromDayNumber(item.DueDay!.Value);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (item.Daily && date <= today) return "Today";
+        var label = date == today ? "Today" : date.DayNumber == today.DayNumber + 1 ? "Tomorrow" : date.ToString("MMM d, yyyy");
+        return item.Daily ? "Starts " + label : label;
+    }
+    private string MomentumMessage => Session.Items.Count == 0 ? "Your next small step starts here." : $"{Session.Completed} of {Session.Items.Count} tasks complete. " + (Session.Remaining > 0 ? "Small steps. Steady progress." : "Everything done. Take a breath.");
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusEditor) { focusEditor = false; await editInput.FocusAsync(); }
+        if (!firstRender) return;
+        Session.Changed += Refresh; Firebase.AccountChanged += AccountChanged;
+        try { await Firebase.InitializeAsync(); initialized = true; authStatus = "Choose a sign-in method to continue."; }
+        catch { authStatus = "Sign-in is unavailable. Check your connection and refresh."; }
+        if (!disposed) StateHasChanged();
+    }
+    private void Refresh() { if (!disposed) _ = InvokeAsync(StateHasChanged); }
+    private async Task AccountChanged(Account? account)
+    {
+        CancelEdit(); newPriority = 4; newDueDate = null; newDaily = false; newTask = ""; createError = ""; phone = ""; code = ""; phoneStage = 0; authBusy = false;
+        await Session.SwitchAccountAsync(account); authStatus = "Choose a sign-in method to continue.";
+        Refresh();
+    }
+    private async Task SignIn(string provider)
+    {
+        if (authBusy || !initialized) return;
+        authBusy = true; authStatus = "Opening secure sign-in…";
+        try { var error = await Firebase.SignInAsync(provider); if (error is not null) authStatus = AuthMessages.For(error); }
+        catch { authStatus = "Sign-in couldn’t finish. Please try again."; }
+        finally { authBusy = false; }
+    }
+    private async Task SignOut()
+    {
+        authBusy = true;
+        try { var error = await Firebase.SignOutAsync(); if (error is not null) authStatus = AuthMessages.For(error); }
+        finally { authBusy = false; }
+    }
+    private async Task AddTask()
+    {
+        var draft = NewDraft;
+        if (string.IsNullOrWhiteSpace(draft.Text)) { createError = "Add a task name as well as a keyword."; return; }
+        createError = "";
+        var text = newTask; var manualDate = newDueDate; var manualPriority = newPriority; var dueDate = draft.DueDate?.ToDateTime(TimeOnly.MinValue) ?? manualDate; var account = Session.User?.Uid; newTask = ""; newDueDate = null; newPriority = 4;
+        if (!await Session.AddAsync(draft.Text, category, newDaily || draft.Daily, DayNumber(dueDate), draft.Priority ?? manualPriority) && account == Session.User?.Uid && newTask.Length == 0)
+        { newTask = text; if (newDueDate is null) newDueDate = manualDate; if (newPriority == 4) newPriority = manualPriority; }
+    }
+    private TaskKeywordDraft NewDraft => TaskKeywords.Parse(newTask);
+    private DateTime? ComposerDueDate { get => NewDraft.DueDate?.ToDateTime(TimeOnly.MinValue) ?? newDueDate; set => newDueDate = value; }
+    private int newPriority = 4, editPriority = 4;
+    private int ComposerPriority { get => NewDraft.Priority ?? newPriority; set => newPriority = value; }
+    private string KeywordHelp
+    {
+        get
+        {
+            var draft = NewDraft;
+            if (draft.Settings.Count == 0) return "Try p1, priority 2, tomorrow, 12/10, or daily.";
+            var settings = new List<string>();
+            if (draft.Daily) settings.Add("Repeats daily");
+            if (draft.DueDate is DateOnly date) settings.Add("Scheduled for " + date.ToString("ddd, MMM d, yyyy"));
+            if (draft.Priority is int priority) settings.Add("Priority " + priority);
+            return string.Join(" · ", settings) + ". Keywords are removed on save; remove them to change the settings." + (draft.DateCount > 1 ? " Last date wins." : "") + (draft.PriorityCount > 1 ? " Last priority wins." : "");
+        }
+    }
+    private string createError = "";
+    private string? editingId;
+    private string editText = "", editCategory = "Personal";
+    private bool focusEditor, newDaily, editDaily;
+    private ElementReference editInput;
+    private void StartEdit(TodoItem item) { editingId = item.Id; editText = item.Text; editCategory = item.Category; editDaily = item.Daily; editPriority = item.Priority; editDueDate = item.DueDay is int day ? DateOnly.FromDayNumber(day).ToDateTime(TimeOnly.MinValue) : null; focusEditor = true; }
+    private void CancelEdit() { editingId = null; editText = ""; editCategory = "Personal"; editDaily = false; editPriority = 4; editDueDate = null; focusEditor = false; }
+    private void EditKeyDown(KeyboardEventArgs e) { if (e.Key == "Escape" && editingId is not null && !Session.IsPending(editingId)) CancelEdit(); }
+    private async Task SaveEdit(TodoItem item)
+    {
+        var uid = Session.User?.Uid;
+        if (await Session.EditAsync(item, editText, editCategory, editDaily, DayNumber(editDueDate), editPriority) && uid == Session.User?.Uid && editingId == item.Id) CancelEdit();
+    }
+    private async Task OpenPhone() { await Firebase.ResetPhoneAsync(); phoneStage = 1; code = ""; authStatus = "Enter your phone number to receive a verification code."; }
+    private async Task SendCode()
+    {
+        var normalized = Regex.Replace(phone, @"[\s()-]", "");
+        if (!Regex.IsMatch(normalized, @"^\+[1-9]\d{7,14}$")) { authStatus = "Include your country code, such as +15551234567."; return; }
+        authBusy = true;
+        try { var error = await Firebase.SendCodeAsync(normalized); if (error is null) { phoneStage = 2; authStatus = "Code sent. Enter the six-digit code."; } else authStatus = AuthMessages.For(error); }
+        finally { authBusy = false; }
+    }
+    private async Task VerifyCode()
+    {
+        if (!Regex.IsMatch(code, @"^\d{6}$")) { authStatus = "Enter the six-digit verification code."; return; }
+        authBusy = true;
+        try { var error = await Firebase.VerifyCodeAsync(code); if (error is not null) authStatus = AuthMessages.For(error); }
+        finally { authBusy = false; }
+    }
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        descriptionLifetime.Cancel();
+        if (descriptionClock is not null) await descriptionClock;
+        descriptionLifetime.Dispose();
+        Session.Changed -= Refresh; Firebase.AccountChanged -= AccountChanged; await Session.DisposeAsync();
+    }
+}

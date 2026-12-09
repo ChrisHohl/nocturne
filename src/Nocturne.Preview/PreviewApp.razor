@@ -1,0 +1,12 @@
+@inject Nocturne.Client.Services.FirebaseClient Demo
+
+<aside class="sandbox-bar" aria-label="Layout sandbox controls">
+  <div><strong>LAYOUT SANDBOX</strong><span>Fake tasks only · no Firebase connection · refresh to reset</span></div>
+  <nav aria-label="Preview states">
+    <button @onclick="Demo.ResetDemoAsync">Reset demo</button>
+    <button @onclick="Demo.EmptyDemoAsync">Empty list</button>
+    <button @onclick="() => Demo.SignOutAsync()">Sign-in view</button>
+    <button @onclick='() => Demo.SignInAsync("demo")'>Demo tasks</button>
+  </nav>
+</aside>
+<Nocturne.Client.Pages.Dashboard />

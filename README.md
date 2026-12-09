@@ -2,6 +2,26 @@
 
 Nocturne is a .NET 10 Blazor WebAssembly app. C# and Razor handle the interface, task state, filtering, validation, progress, account separation, and local-task import. The small JavaScript bridge in `src/Nocturne.Client/wwwroot/js/firebase-bridge.js` is limited to Firebase's browser SDK and browser storage. Google sign-in and realtime task sync retain the existing Firebase project and data format.
 
+## Safe layout experiments
+
+The `codex/layout-sandbox` branch contains a separate app for layout work. Start it from the repository root:
+
+```powershell
+.\scripts\preview-layout.ps1
+```
+
+Open `http://127.0.0.1:5180`. The script watches for changes; refresh the browser if an edit does not appear. Use `-NoWatch` for a regular run, or `-Port 5181` for a second preview. Stop with Ctrl+C.
+
+- Change **`src/Nocturne.Preview/Pages/Dashboard.razor`** for layout experiments. It is a copy, separate from the production dashboard.
+- Change **`src/Nocturne.Preview/wwwroot/preview-theme.css`** for colors, fonts, spacing, and other aesthetic overrides. The live app never loads this file.
+- The banner provides **Reset demo**, **Empty list**, **Sign-in view**, and **Demo tasks**. Every account and task is fake. Changes last only until refresh and never touch Firebase or browser-local production tasks. The Google button in the preview also uses the fake account.
+- The preview references the real core logic and keyword component, but has its own in-memory backend. Its preview-local static assets exclude `firebase-bridge.js` and `appsettings.json`; CI checks this packaging boundary.
+- For another design direction, create a branch from this sandbox: `git switch -c codex/layout-glass`. Keep experiments under `Nocturne.Preview`.
+- Pull requests targeting `main` run **Preview checks**: core tests, preview behavior tests, production build, preview build, and the isolation checks. They have read-only repository permission and no deployment step.
+- Production Pages deployment is restricted to the `main` ref, including manual runs. Review a design before intentionally porting approved changes to `Nocturne.Client` and merging to `main`.
+
+No production Firebase configuration or security-rule changes are needed for layout work. This sandbox is for UI experiments, not a substitute for emulator tests when changing the real backend.
+
 ## Build and publish
 
 Install the .NET 10 SDK, then run:

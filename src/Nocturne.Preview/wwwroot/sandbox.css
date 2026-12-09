@@ -1,0 +1,4 @@
+.sandbox-bar{position:sticky;top:0;z-index:1000;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px;background:#171329;border-bottom:1px solid #65547e;font:14px system-ui,sans-serif;color:#e9e3fa}
+.sandbox-bar strong{font-size:12px;letter-spacing:1px;color:#d7b9ff}.sandbox-bar span{display:block;font-size:12px;margin-top:4px;color:#bdb4d2}
+.sandbox-bar nav{display:flex;flex-wrap:wrap;gap:8px}.sandbox-bar button{padding:8px 12px;border:1px solid #65547e;border-radius:8px;background:#272039;color:#eee8fb;font:inherit}
+.sandbox-bar button:hover{background:#392d50}.sandbox-bar button:focus-visible{outline:2px solid #d7b9ff;outline-offset:2px}

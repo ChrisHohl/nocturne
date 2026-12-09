@@ -1,0 +1,31 @@
+name: Preview checks
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check task behavior
+        run: dotnet run --project tests/Nocturne.Core.Tests/Nocturne.Core.Tests.csproj -c Release
+      - name: Check sandbox behavior
+        run: dotnet run --project tests/Nocturne.Preview.Tests/Nocturne.Preview.Tests.csproj -c Release
+      - name: Build production app without deploying
+        run: dotnet publish src/Nocturne.Client/Nocturne.Client.csproj -c Release -o artifacts/production-check
+      - name: Build isolated layout preview
+        run: dotnet publish src/Nocturne.Preview/Nocturne.Preview.csproj -c Release -o artifacts/preview
+      - name: Verify preview excludes production Firebase assets
+        run: |
+          test ! -e artifacts/preview/wwwroot/js/firebase-bridge.js
+          test ! -e artifacts/preview/wwwroot/appsettings.json
+          test -e artifacts/preview/wwwroot/preview-theme.css
