@@ -172,7 +172,37 @@
   border: 1px solid #ffffff80; border-radius: 13px; font-weight: 800;
   box-shadow: inset 0 1px 0 #ffffffbb, inset 0 -3px 0 #6c6b9c30, 0 5px 12px #0000001a, 0 0 18px #ff77df16;
 }
-.preview-surface .add:hover:not(:disabled), .preview-surface .auth-options button:first-child:hover:not(:disabled) { background: linear-gradient(120deg, #fac0f1, #c4f5fa); box-shadow: inset 0 1px 0 #fff, 0 6px 20px #d0a7e633; }
+.preview-surface .auth-options button:first-child:hover:not(:disabled) { background: linear-gradient(120deg, #fac0f1, #c4f5fa); box-shadow: inset 0 1px 0 #fff, 0 6px 20px #d0a7e633; }
+/* Only the composer button gets the cloud material; its label stays still. */
+.preview-surface .entry .add { position: relative; isolation: isolate; overflow: hidden; }
+.preview-surface .entry .add > span { position: relative; z-index: 1; }
+.preview-surface .entry .add::before {
+  content: "";
+  position: absolute;
+  inset: -80%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 22% 32%, #f1a0e5 0%, transparent 46%),
+    radial-gradient(ellipse at 78% 60%, #87e8ed 0%, transparent 46%),
+    radial-gradient(ellipse at 48% 83%, #ba9be7 0%, transparent 43%),
+    radial-gradient(ellipse at 68% 18%, #efb5dc 0%, transparent 45%),
+    #bcb9ed;
+  filter: blur(8px);
+  opacity: 0;
+  transform: translate(-5%, -3%) rotate(-12deg) scale(1.05);
+  transition: opacity .28s ease;
+}
+.preview-surface .entry .add:is(:hover, :focus-visible):not(:disabled)::before {
+  opacity: 1;
+  animation: add-task-clouds 5s ease-in-out infinite alternate;
+}
+@keyframes add-task-clouds {
+  0% { transform: translate(-5%, -3%) rotate(-12deg) scale(1.05); }
+  35% { transform: translate(8%, 6%) rotate(30deg) scale(1.2, .95); }
+  70% { transform: translate(-7%, 4%) rotate(72deg) scale(.95, 1.2); }
+  100% { transform: translate(5%, -6%) rotate(115deg) scale(1.1); }
+}
 .preview-surface .category,
 .preview-surface .schedule-date input,
 .preview-surface .task-tools input,

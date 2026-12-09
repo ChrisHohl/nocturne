@@ -61,7 +61,7 @@
         <form class="entry" @onsubmit="AddTask" @onsubmit:preventDefault>
           <TaskKeywordInput @bind-Value="newTask" Disabled="@(!Session.Ready)" />
           <select class="category" aria-label="Task category" @bind="category" disabled="@(!Session.Ready)"><option>Personal</option><option>Work</option></select>
-          <button class="add" disabled="@(!Session.Ready)">+ Add task</button>
+          <button class="add" disabled="@(!Session.Ready)"><span>+ Add task</span></button>
         </form>
         <div class="schedule-options">
           <label class="schedule-date">Priority<select class="category priority-choice priority-@ComposerPriority" @bind="ComposerPriority" disabled="@(!Session.Ready || NewDraft.Priority is not null)"><option value="4">P4 · Lowest</option><option value="3">P3 · Low</option><option value="2">P2 · High</option><option value="1">P1 · Highest</option></select></label>
