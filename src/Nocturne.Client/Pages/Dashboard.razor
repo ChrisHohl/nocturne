@@ -97,7 +97,7 @@
               else
               {
                 <input class="check" type="checkbox" checked="@Session.IsDone(item)" aria-label="@($"Mark {item.Text} {(Session.IsDone(item) ? "active" : "complete")}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onchange="e => Session.ToggleAsync(item, (bool)e.Value!)"/>
-                <div class="tasktext"><div class="title">@item.Text</div><span class="pill">@item.Category</span><span class="pill priority-badge" title="Priority @item.Priority">P@item.Priority</span>@if (item.Daily) { <span class="pill daily-pill">Daily</span> }@if (item.DueDay is int dueDay) { <time class="pill due-pill @(Session.IsOverdue(item) ? "overdue" : "")" datetime="@DateOnly.FromDayNumber(dueDay).ToString("yyyy-MM-dd")">@DueLabel(item)</time> }</div>
+                <div class="tasktext"><div class="title">@item.Text</div><span class="pill">@item.Category</span><span class="pill priority-badge" title="Priority @item.Priority">P@(item.Priority)</span>@if (item.Daily) { <span class="pill daily-pill">Daily</span> }@if (item.DueDay is int dueDay) { <time class="pill due-pill @(Session.IsOverdue(item) ? "overdue" : "")" datetime="@DateOnly.FromDayNumber(dueDay).ToString("yyyy-MM-dd")">@DueLabel(item)</time> }</div>
                 <button class="edit-button" aria-label="@($"Edit {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => StartEdit(item)">Edit</button>
                 <button class="delete" aria-label="@($"Delete {item.Text}")" disabled="@(!Session.Ready || Session.IsPending(item.Id))" @onclick="() => Session.DeleteAsync(item)">×</button>
               }
