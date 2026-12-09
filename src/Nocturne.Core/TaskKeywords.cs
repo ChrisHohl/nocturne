@@ -4,9 +4,14 @@ using System.Globalization;
 
 namespace Nocturne.Core;
 
-public enum TaskSetting { Daily, DueDate }
-public sealed record TaskTextPart(string Text, TaskSetting? Setting = null, DateOnly? Date = null);
-public sealed record TaskKeywordDraft(string Text, IReadOnlyList<TaskTextPart> Parts, IReadOnlySet<TaskSetting> Settings, DateOnly? DueDate = null, int DateCount = 0)
+public enum TaskSetting { Daily, DueDate, Priority }
+public sealed record TaskKeywordValue(TaskSetting Setting, DateOnly? Date = null, int? Priority = null);
+public sealed record TaskTextPart(string Text, TaskSetting? Setting = null, DateOnly? Date = null, int? Priority = null)
+{
+    public string HighlightClass => Priority is int priority ? "priority-" + priority : Setting == TaskSetting.DueDate ? "date-keyword" : "";
+    public string Description => Priority is int priority ? "Priority " + priority : Date is DateOnly date ? "Schedule for " + date.ToString("MMM d, yyyy") : "Repeat daily";
+}
+public sealed record TaskKeywordDraft(string Text, IReadOnlyList<TaskTextPart> Parts, IReadOnlySet<TaskSetting> Settings, DateOnly? DueDate = null, int DateCount = 0, int? Priority = null, int PriorityCount = 0)
 {
     public bool Daily => Settings.Contains(TaskSetting.Daily);
 }
@@ -15,20 +20,23 @@ public static class TaskKeywords
 {
     // Add future keyword-to-setting rules here; highlighting and submission share this parser.
     private const string Weekdays = "monday|tuesday|wednesday|thursday|friday|saturday|sunday";
-    private static readonly (Regex Pattern, TaskSetting Setting, Func<string, DateOnly, DateOnly?>? Resolve)[] Rules =
+    // Each rule resolves to typed metadata; the highlighter never parses keyword strings itself.
+    private static readonly (Regex Pattern, Func<Match, DateOnly, TaskKeywordValue?> Resolve)[] Rules =
     [
         (new Regex(@"(?<![\p{L}\p{N}_-])(?:every[ \t]+day|daily)(?![\p{L}\p{N}_-])",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), TaskSetting.Daily, null),
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), (_, _) => new(TaskSetting.Daily)),
         (new Regex(@"(?<![\p{L}\p{N}_/.'-])(?:(?:on|due|starting|starts)[ \t]+)?(?:day[ \t]+after[ \t]+tomorrow|today|tomorrow|next[ \t]+(?:week|month)|in[ \t]+[0-9]{1,3}[ \t]+(?:days?|weeks?)|(?:next[ \t]+)?(?:" + Weekdays + @")|[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{1,2}/[0-9]{1,2}(?:/[0-9]{4})?)(?![\p{L}\p{N}_/'-])",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), TaskSetting.DueDate, ResolveDate)
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), (match, today) => ResolveDate(match.Value, today) is DateOnly date ? new(TaskSetting.DueDate, Date: date) : null),
+        (new Regex(@"(?<![\p{L}\p{N}_/-])(?:p|priority[ \t]+)(?<priority>[1-4])(?![\p{L}\p{N}_/-])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), (match, _) => new(TaskSetting.Priority, Priority: int.Parse(match.Groups["priority"].Value, CultureInfo.InvariantCulture)))
     ];
 
     public static TaskKeywordDraft Parse(string input, DateOnly? today = null)
     {
         var day = today ?? DateOnly.FromDateTime(DateTime.Now);
         var matches = Rules.SelectMany(rule => rule.Pattern.Matches(input).Cast<Match>()
-            .Select(match => (match.Index, match.Length, rule.Setting, Date: rule.Resolve?.Invoke(match.Value, day))))
-            .Where(match => match.Setting != TaskSetting.DueDate || match.Date is not null)
+            .Select(match => (match.Index, match.Length, Value: rule.Resolve(match, day))))
+            .Where(match => match.Value is not null)
             .OrderBy(match => match.Index).ThenByDescending(match => match.Length);
         var parts = new List<TaskTextPart>();
         var settings = new HashSet<TaskSetting>();
@@ -36,15 +44,19 @@ public static class TaskKeywords
         var cursor = 0;
         DateOnly? dueDate = null;
         var dateCount = 0;
+        int? priority = null;
+        var priorityCount = 0;
         foreach (var match in matches)
         {
             if (match.Index < cursor) continue;
             var plain = input[cursor..match.Index];
             if (plain.Length > 0) parts.Add(new(plain));
             name.Append(plain);
-            parts.Add(new(input.Substring(match.Index, match.Length), match.Setting, match.Date));
-            settings.Add(match.Setting);
-            if (match.Setting == TaskSetting.DueDate) { dueDate = match.Date; dateCount++; }
+            var value = match.Value!;
+            parts.Add(new(input.Substring(match.Index, match.Length), value.Setting, value.Date, value.Priority));
+            settings.Add(value.Setting);
+            if (value.Setting == TaskSetting.DueDate) { dueDate = value.Date; dateCount++; }
+            if (value.Setting == TaskSetting.Priority) { priority = value.Priority; priorityCount++; }
             cursor = match.Index + match.Length;
         }
         var tail = input[cursor..];
@@ -52,7 +64,7 @@ public static class TaskKeywords
         name.Append(tail);
         var text = settings.Count == 0 ? input.Trim() : Regex.Replace(name.ToString(), @"[ \t]+", " ").Trim();
         if (settings.Count > 0 && text.All(c => char.IsPunctuation(c) || char.IsWhiteSpace(c))) text = "";
-        return new(text, parts, settings, dueDate, dateCount);
+        return new(text, parts, settings, dueDate, dateCount, priority, priorityCount);
     }
 
     private static DateOnly? ResolveDate(string phrase, DateOnly today)

@@ -1,10 +1,10 @@
 namespace Nocturne.Core;
 
 public sealed record Account(string Uid, string DisplayName, bool IsAnonymous = false);
-public sealed record TodoItem(string Id, string Text, string Category, bool Done, long? CreatedAt = null, bool Daily = false, int? CompletedDay = null, int? DueDay = null);
+public sealed record TodoItem(string Id, string Text, string Category, bool Done, long? CreatedAt = null, bool Daily = false, int? CompletedDay = null, int? DueDay = null, int Priority = 4);
 public sealed record CloudSnapshot(long Epoch, TodoItem[] Items, bool FromCache, bool HasPendingWrites = false);
 public enum TaskFilter { All, Active, Completed, MyDay, Upcoming }
-public enum TaskSort { Oldest, Newest, Alphabetical, DueDate }
+public enum TaskSort { Oldest, Newest, Alphabetical, DueDate, Priority }
 
 public interface ITaskBackend
 {
@@ -14,7 +14,7 @@ public interface ITaskBackend
     Task StopAsync();
     Task AddAsync(string uid, TodoItem item);
     Task ToggleAsync(string uid, string id, bool done, int completedDay);
-    Task EditAsync(string uid, string id, string text, string category, bool daily, int? dueDay);
+    Task EditAsync(string uid, string id, string text, string category, bool daily, int? dueDay, int priority);
     Task DeleteAsync(string uid, string id);
     Task DeleteBatchAsync(string uid, string[] ids);
     Task ImportBatchAsync(string uid, TodoItem[] items);

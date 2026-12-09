@@ -6,22 +6,22 @@ export function createTaskTransport(db, sdk) {
   const collection = uid => sdk.collection(db, 'users', uid, 'tasks');
   const ref = (uid, id) => sdk.doc(collection(uid), id);
   const stamp = () => sdk.serverTimestamp();
-  const data = item => ({text:item.text, category:item.category, done:item.done, daily:item.daily??false, completedDay:item.completedDay??null, dueDay:item.dueDay??null, createdAt:stamp(), updatedAt:stamp()});
+  const data = item => ({text:item.text, category:item.category, done:item.done, daily:item.daily??false, completedDay:item.completedDay??null, dueDay:item.dueDay??null, priority:item.priority??4, createdAt:stamp(), updatedAt:stamp()});
   return {
     listen(uid, next, error) {
       return sdk.onSnapshot(collection(uid), {includeMetadataChanges:true}, snapshot => next(
-        snapshot.docs.map(doc => ({id:doc.id, text:doc.data().text, category:doc.data().category, done:doc.data().done, daily:doc.data().daily??false, completedDay:doc.data().completedDay??null, dueDay:doc.data().dueDay??null, createdAt:doc.data().createdAt?.toMillis() ?? null})),
+        snapshot.docs.map(doc => ({id:doc.id, text:doc.data().text, category:doc.data().category, done:doc.data().done, daily:doc.data().daily??false, completedDay:doc.data().completedDay??null, dueDay:doc.data().dueDay??null, priority:doc.data().priority??4, createdAt:doc.data().createdAt?.toMillis() ?? null})),
         snapshot.metadata), error);
     },
     add: (uid,item) => sdk.setDoc(ref(uid,item.id),data(item)),
     toggle: (uid,id,done,completedDay) => sdk.updateDoc(ref(uid,id),{done,completedDay:done?(completedDay??null):null,updatedAt:stamp()}),
-    edit(uid,id,text,category,daily=false,dueDay) {
+    edit(uid,id,text,category,daily=false,dueDay,priority) {
       // Read recurrence in a transaction so a text edit cannot undo a concurrent completion.
       return sdk.runTransaction(db,async transaction=>{
         const task=ref(uid,id), snapshot=await transaction.get(task);
         if(!snapshot.exists())throw new Error('Task no longer exists');
         const changed=(snapshot.data().daily??false)!==daily;
-        transaction.update(task,{text,category,daily,...(dueDay!==undefined?{dueDay}:{}),...(changed?{done:false,completedDay:null}:{}),updatedAt:stamp()});
+        transaction.update(task,{text,category,daily,...(dueDay!==undefined?{dueDay}:{}),...(priority!==undefined?{priority}:{}),...(changed?{done:false,completedDay:null}:{}),updatedAt:stamp()});
       });
     },
     remove: (uid,id) => sdk.deleteDoc(ref(uid,id)),
@@ -67,7 +67,7 @@ const check=uid=>{if(!auth.currentUser||auth.currentUser.isAnonymous||auth.curre
 export function watch(uid,epoch){stop();check(uid);stopTasks=transport.listen(uid,(items,metadata)=>notify('TasksChanged',{epoch,items,fromCache:metadata.fromCache,hasPendingWrites:metadata.hasPendingWrites}),error=>notify('TasksFailed',epoch,error.code));}
 export function add(uid,item){check(uid);return transport.add(uid,item);}
 export function toggle(uid,id,done,completedDay){check(uid);return transport.toggle(uid,id,done,completedDay);}
-export function edit(uid,id,text,category,daily,dueDay){check(uid);return transport.edit(uid,id,text,category,daily,dueDay);}
+export function edit(uid,id,text,category,daily,dueDay,priority){check(uid);return transport.edit(uid,id,text,category,daily,dueDay,priority);}
 export function remove(uid,id){check(uid);return transport.remove(uid,id);}
 export function deleteBatch(uid,ids){check(uid);return transport.deleteBatch(uid,ids);}
 export function importBatch(uid,items){check(uid);return transport.importBatch(uid,items);}

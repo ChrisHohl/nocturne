@@ -3,7 +3,7 @@
 @implements IAsyncDisposable
 
 <div class="keyword-input">
-    <div class="keyword-mirror" aria-hidden="true" @ref="mirror">@foreach (var part in TaskKeywords.Parse(Value).Parts) { if (part.Setting is not null) { <mark class="@(part.Setting == TaskSetting.DueDate ? "date-keyword" : "")" title="@(part.Date is DateOnly date ? "Schedule for " + date.ToString("MMM d, yyyy") : "Repeat daily")">@part.Text</mark> } else { @part.Text } }</div>
+    <div class="keyword-mirror" aria-hidden="true" @ref="mirror">@foreach (var part in TaskKeywords.Parse(Value).Parts) { if (part.Setting is not null) { <mark class="@part.HighlightClass" title="@part.Description">@part.Text</mark> } else { @part.Text } }</div>
     <input @ref="input" aria-label="New task" aria-describedby="new-task-help" placeholder="What needs to get done?" value="@Value" @oninput="Changed" maxlength="240" required autocomplete="off" disabled="@Disabled" />
 </div>
 

@@ -39,7 +39,7 @@ try {
   await assertFails(sdk.setDoc(sdk.doc(b,alicePath),valid));
   await assertFails(sdk.updateDoc(sdk.doc(b,alicePath),{done:true,updatedAt:sdk.serverTimestamp()}));
   await assertFails(sdk.deleteDoc(sdk.doc(b,alicePath)));
-  const invalids=[{dueDay:'tomorrow'},{dueDay:-1},{dueDay:3652059},{dueDay:1.5},{daily:'yes'},{completedDay:'2026-12-09'},{completedDay:-1},{completedDay:3652059},{completedDay:1.5},{text:'x'.repeat(241)},{text:42},{done:'yes'},{category:'Admin'},{ownerId:'bob'},{isAdmin:true},{extraData:'pollution'},{createdAt:sdk.Timestamp.fromMillis(1)},{updatedAt:sdk.Timestamp.fromMillis(1)}];
+  const invalids=[{priority:0},{priority:5},{priority:1.5},{priority:'1'},{priority:null},{dueDay:'tomorrow'},{dueDay:-1},{dueDay:3652059},{dueDay:1.5},{daily:'yes'},{completedDay:'2026-12-09'},{completedDay:-1},{completedDay:3652059},{completedDay:1.5},{text:'x'.repeat(241)},{text:42},{done:'yes'},{category:'Admin'},{ownerId:'bob'},{isAdmin:true},{extraData:'pollution'},{createdAt:sdk.Timestamp.fromMillis(1)},{updatedAt:sdk.Timestamp.fromMillis(1)}];
   for(const change of invalids){
     await assertFails(sdk.setDoc(sdk.doc(a1,'users/alice/tasks/invalid'),{...valid,...change}));
     await assertFails(sdk.updateDoc(sdk.doc(a1,alicePath),{...change,updatedAt:change.updatedAt||sdk.serverTimestamp()}));
@@ -99,6 +99,19 @@ try {
   await assertFails(createTaskTransport(b,sdk).edit('alice','scheduled','Forbidden','Work',false,739963));
   await dailyTransport.edit('alice','scheduled','No date now','Work',false,null);
   await waitFor(()=>seen.some(t=>t.id==='scheduled'&&t.dueDay===null&&t.done));
+  await dailyTransport.add('alice',{id:'urgent',text:'Urgent',category:'Work',done:false,priority:1});
+  await waitFor(()=>seen.some(t=>t.id==='urgent'&&t.priority===1));
+  const urgentRef=sdk.doc(a2,'users/alice/tasks/urgent');
+  const urgentCreated=(await sdk.getDoc(urgentRef)).data().createdAt;
+  await dailyTransport.toggle('alice','urgent',true,739960);
+  await dailyTransport.edit('alice','urgent','Updated urgent','Work',false,739962,2);
+  await waitFor(()=>seen.some(t=>t.id==='urgent'&&t.priority===2&&t.done&&t.dueDay===739962));
+  assert.ok((await sdk.getDoc(urgentRef)).data().createdAt.isEqual(urgentCreated));
+  await dailyTransport.edit('alice','urgent','Rename without priority','Work',false);
+  assert.equal((await sdk.getDoc(urgentRef)).data().priority,2);
+  await assertFails(createTaskTransport(b,sdk).edit('alice','urgent','Forbidden','Work',false,739962,1));
+  await sdk.setDoc(sdk.doc(a1,'users/alice/tasks/old-no-priority'),valid);
+  await waitFor(()=>seen.some(t=>t.id==='old-no-priority'&&t.priority===4));
   console.log('PASS: realtime cross-device add/complete/delete, concurrent adds, idempotent import, account isolation, anonymous denial, schema/types/sizes, immutable timestamps, and nested path denial.');
 } finally {stop();await env.cleanup();}
 

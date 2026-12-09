@@ -60,3 +60,14 @@ h1{font-weight:700;letter-spacing:-1.8px;line-height:1.12}
 .due-pill{color:#bdb6ff;border-color:#9383ff50;background:#9383ff0c;margin-left:6px}.due-pill.overdue{color:#ffb4d9;border-color:#ff77a855;background:#ff77a80a}
 .tabs{overflow-x:auto;scrollbar-width:thin}.tabs button{white-space:nowrap;flex-shrink:0}.tabs .count{flex-shrink:0}
 .keyword-mirror mark.date-keyword{background:#aa91ff30;color:#d5c7ff;box-shadow:0 1px 0 #aa91ff99}
+:root{--p1:#ff727b;--p2:#f58bd0;--p3:#79b4ff}
+.priority-1{--priority-color:var(--p1)}.priority-2{--priority-color:var(--p2)}.priority-3{--priority-color:var(--p3)}.priority-4{--priority-color:var(--muted)}
+.priority-choice{color:var(--priority-color);min-height:42px}
+.priority-badge{color:var(--priority-color);background:transparent;border-color:var(--priority-color);margin-left:6px}
+.priority-4 .priority-badge{border-color:var(--line)}
+.task.priority-1 .check,.task.priority-2 .check,.task.priority-3 .check{border-color:var(--priority-color)}
+.task.priority-1 .check:checked,.task.priority-2 .check:checked,.task.priority-3 .check:checked{background:var(--priority-color)}
+.keyword-mirror mark.priority-1{color:var(--p1);background:#ff727b22;box-shadow:0 1px 0 #ff727b88}
+.keyword-mirror mark.priority-2{color:var(--p2);background:#f58bd022;box-shadow:0 1px 0 #f58bd088}
+.keyword-mirror mark.priority-3{color:var(--p3);background:#79b4ff22;box-shadow:0 1px 0 #79b4ff88}
+.keyword-mirror mark.priority-4{color:inherit;background:#ffffff0c;box-shadow:0 1px 0 #ffffff55}

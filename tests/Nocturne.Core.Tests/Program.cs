@@ -57,6 +57,24 @@ Check(TaskKeywords.Parse("Read next month",new(2027,1,31)).DueDate==new DateOnly
 Check(TaskKeywords.Parse("Read 12/31",new(2026,12,31)).DueDate==new DateOnly(2026,12,31),"Yearless same-day date rolled forward");
 Check(TaskKeywords.Parse("Read 1/1",new(2026,12,31)).DueDate==new DateOnly(2027,1,1),"Year boundary failed");
 Check(TaskKeywords.Parse("Read tomorrow",DateOnly.MaxValue).DueDate is null,"Date overflow was not handled");
+foreach (var (input, name, expected) in new (string,string,int?)[] {
+    ("Call mom p1","Call mom",1), ("Call mom PRIORITY 2","Call mom",2),
+    ("P3 Call mom","Call mom",3), ("Call mom priority 4","Call mom",4),
+    ("Call mom p1 p4","Call mom",4), ("p1","",1),
+    ("Call p0","Call p0",null), ("Call p5","Call p5",null), ("Call p10","Call p10",null),
+    ("Call priority 10","Call priority 10",null), ("Call p1report","Call p1report",null),
+    ("Open folder/p1","Open folder/p1",null)
+}) {
+    var parsed=TaskKeywords.Parse(input,keywordToday);
+    Check(parsed.Text==name && parsed.Priority==expected,"Priority keyword failed: "+input);
+    Check(string.Concat(parsed.Parts.Select(part=>part.Text))==input,"Priority highlights changed input");
+    foreach(var part in parsed.Parts.Where(part=>part.Priority is not null))
+        Check(part.HighlightClass=="priority-"+part.Priority,"Priority highlight color metadata missing");
+}
+var allSettings=TaskKeywords.Parse("Exercise p1 daily starting tomorrow",keywordToday);
+Check(allSettings.Text=="Exercise" && allSettings.Priority==1 && allSettings.Daily && allSettings.DueDate==keywordToday.AddDays(1),"Keyword settings did not compose");
+Check(TaskKeywords.Parse("Call p1 priority 3",keywordToday).PriorityCount==2,"Repeated priority count missing");
+Check(TaskKeywords.Parse("Call mom",keywordToday).Priority is null,"Priority stuck after removing keyword");
 var cloud = new FakeCloud(); var storage = new MemoryStorage();
 var today = new DateOnly(2026,12,9);
 storage.Values["nocturne-todos-v2:alice"] = "[{\"id\":\"local\",\"text\":\"Saved task\",\"category\":\"Work\",\"done\":false}]";
@@ -85,7 +103,7 @@ Check(!await session.EditAsync(session.Items[0]," ","Work") && !await session.Ed
     && !await session.EditAsync(session.Items[0],"Name","Admin") && !await session.EditAsync(new("missing","Old","Work",false),"Name","Work"), "Edit validation failed");
 Check(await session.EditAsync(session.Items[0],"  Updated task  ","Personal"), "Edit failed");
 Check(cloud.Edited == ("b","Updated task","Personal"), "Edit did not preserve task identity or normalize text");
-session.ResetView(); Check(!session.HasViewFilters && session.Sort==TaskSort.Oldest && session.Filter==TaskFilter.All, "View reset failed");
+session.ResetView(); Check(!session.HasViewFilters && session.Sort==TaskSort.Priority && session.Filter==TaskFilter.All, "View reset failed");
 Check(session.ImportCount == 1 && session.CanImport, "Import offer missing");
 await session.ImportAsync();Check(cloud.Imported.Single().Id == TaskSession.ImportId("nocturne-todos-v2:alice","local"), "Import identity changed");
 Check(session.ImportCount==0 && storage.Values.ContainsKey("nocturne-cloud-imported:alice"), "Import marker missing");
@@ -156,6 +174,24 @@ Check(!await session.AddAsync("Bad date","Work",false,-1) && !await session.AddA
 Check(await session.EditAsync(scheduled[3],"Rescheduled","Work",false,today.DayNumber+7) && cloud.EditedDueDay==today.DayNumber+7,"Rescheduling failed");
 Check(await session.EditAsync(scheduled[3],"Unscheduled","Work",false,null) && cloud.EditedDueDay is null,"Removing a schedule failed");
 Check(!await session.EditAsync(scheduled[3],"Bad date","Work",false,-1),"Invalid edit date accepted");
+foreach(var filter in Enum.GetValues<TaskFilter>())
+{
+    var done=filter==TaskFilter.Completed;
+    int? due=filter==TaskFilter.Upcoming?today.DayNumber+1:null;
+    var ranked=new[]{4,2,3,1}.Select(p=>new TodoItem("p"+p,"Task "+p,"Work",done,p,DueDay:due,Priority:p)).ToArray();
+    cloud.Emit(ranked,false);session.ResetView();session.SetFilter(filter);
+    Check(session.Sort==TaskSort.Priority && session.Visible.Select(t=>t.Priority).SequenceEqual([1,2,3,4]),"Priority ordering failed in "+filter);
+}
+cloud.Emit([new("legacy","Legacy","Personal",false),new("highest","Highest","Personal",false,Priority:1)],false);
+session.ResetView();Check(session.Visible.First().Id=="highest" && session.Items.Single(t=>t.Id=="legacy").Priority==4,"Legacy task did not default to P4");
+Check(await session.AddAsync("Important","Work",priority:2) && cloud.Added!.Priority==2,"Manual priority creation failed");
+Check(await session.AddAsync("Default","Work") && cloud.Added!.Priority==4,"Default priority was not P4");
+Check(!await session.AddAsync("Invalid","Work",priority:0) && !await session.AddAsync("Invalid","Work",priority:5),"Invalid priority accepted");
+var highest=session.Items.Single(t=>t.Id=="highest");
+Check(await session.EditAsync(highest,"Changed","Personal",false,null,3) && cloud.EditedPriority==3,"Priority editing failed");
+Check(await session.EditAsync(highest,"Rename only","Personal") && cloud.EditedPriority==1,"Rename reset existing priority");
+Check(!await session.EditAsync(highest,"Invalid","Personal",false,null,0),"Invalid edit priority accepted");
+Check(await session.AddAsync(allSettings.Text,"Work",allSettings.Daily,allSettings.DueDate?.DayNumber,allSettings.Priority??4) && cloud.Added!.Priority==1,"Keyword priority was not saved");
 Console.WriteLine("PASS: C# validation, filtering, stats, deterministic import, loading/cache state, pending saves, account switching, late callback rejection, anonymous gate and sign-out.");
 
 sealed class MemoryStorage : IClientStorage {
@@ -169,6 +205,7 @@ sealed class FakeCloud : ITaskBackend {
     public long Epoch; public TodoItem? Added; public List<TodoItem> Imported=[]; public TaskCompletionSource? Hold;
     public (string Id,string Text,string Category)? Edited;
     public int? EditedDueDay;
+    public int EditedPriority;
     public (string Id,bool Done,int Day)? Toggled;
     public string[] Deleted=[];
     public void Emit(TodoItem[] items,bool cache)=>Snapshot?.Invoke(new(Epoch,items,cache));
@@ -177,7 +214,7 @@ sealed class FakeCloud : ITaskBackend {
     public Task StopAsync()=>Task.CompletedTask;
     public async Task AddAsync(string uid,TodoItem item){Added=item;if(Hold is not null)await Hold.Task;}
     public Task ToggleAsync(string uid,string id,bool done,int completedDay){Toggled=(id,done,completedDay);return Task.CompletedTask;}
-    public Task EditAsync(string uid,string id,string text,string category,bool daily,int? dueDay){Edited=(id,text,category);EditedDueDay=dueDay;return Task.CompletedTask;}
+    public Task EditAsync(string uid,string id,string text,string category,bool daily,int? dueDay,int priority){Edited=(id,text,category);EditedDueDay=dueDay;EditedPriority=priority;return Task.CompletedTask;}
     public Task DeleteAsync(string uid,string id)=>Task.CompletedTask;
     public Task DeleteBatchAsync(string uid,string[] ids){Deleted=ids;return Task.CompletedTask;}
     public Task ImportBatchAsync(string uid,TodoItem[] items){Imported.AddRange(items);return Task.CompletedTask;}

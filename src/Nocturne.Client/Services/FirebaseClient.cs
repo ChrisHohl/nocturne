@@ -35,7 +35,7 @@ public sealed class FirebaseClient(IJSRuntime js, IConfiguration configuration) 
     public Task StopAsync() => module is null ? Task.CompletedTask : module.InvokeVoidAsync("stop").AsTask();
     public Task AddAsync(string uid, TodoItem item) => module!.InvokeVoidAsync("add", uid, item).AsTask();
     public Task ToggleAsync(string uid, string id, bool done, int completedDay) => module!.InvokeVoidAsync("toggle", uid, id, done, completedDay).AsTask();
-    public Task EditAsync(string uid, string id, string text, string category, bool daily, int? dueDay) => module!.InvokeVoidAsync("edit", uid, id, text, category, daily, dueDay).AsTask();
+    public Task EditAsync(string uid, string id, string text, string category, bool daily, int? dueDay, int priority) => module!.InvokeVoidAsync("edit", uid, id, text, category, daily, dueDay, priority).AsTask();
     public Task DeleteAsync(string uid, string id) => module!.InvokeVoidAsync("remove", uid, id).AsTask();
     public Task DeleteBatchAsync(string uid, string[] ids) => module!.InvokeVoidAsync("deleteBatch", uid, ids).AsTask();
     public Task ImportBatchAsync(string uid, TodoItem[] items) => module!.InvokeVoidAsync("importBatch", uid, items).AsTask();

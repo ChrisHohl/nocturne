@@ -23,7 +23,7 @@ public sealed class TaskSession : IAsyncDisposable
     public TaskFilter Filter { get; private set; }
     public string Search { get; set; } = "";
     public string CategoryFilter { get; set; } = "All";
-    public TaskSort Sort { get; set; }
+    public TaskSort Sort { get; set; } = TaskSort.Priority;
     public bool IsDone(TodoItem item) => item.Done && (!item.Daily || item.CompletedDay == today().DayNumber);
     public bool IsOverdue(TodoItem item) => !item.Daily && !IsDone(item) && item.DueDay is int day && day < today().DayNumber;
     private bool MatchesView(TodoItem item) => Filter switch
@@ -50,12 +50,13 @@ public sealed class TaskSession : IAsyncDisposable
                 TaskSort.Newest => matches.OrderByDescending(t => t.CreatedAt ?? 0).ThenBy(t => t.Id, StringComparer.Ordinal),
                 TaskSort.Alphabetical => matches.OrderBy(t => t.Text, StringComparer.OrdinalIgnoreCase).ThenBy(t => t.Id, StringComparer.Ordinal),
                 TaskSort.DueDate => matches.OrderBy(t => t.DueDay ?? int.MaxValue).ThenBy(t => t.CreatedAt ?? 0).ThenBy(t => t.Id, StringComparer.Ordinal),
+                TaskSort.Priority => matches.OrderBy(t => t.Priority).ThenBy(t => t.DueDay ?? int.MaxValue).ThenBy(t => t.CreatedAt ?? 0).ThenBy(t => t.Id, StringComparer.Ordinal),
                 _ => matches
             };
         }
     }
     public bool HasViewFilters => Search.Trim().Length > 0 || CategoryFilter != "All";
-    public void ResetView() { Search = ""; CategoryFilter = "All"; Sort = TaskSort.Oldest; Filter = TaskFilter.All; Notify(); }
+    public void ResetView() { Search = ""; CategoryFilter = "All"; Sort = TaskSort.Priority; Filter = TaskFilter.All; Notify(); }
     public int ImportCount => localItems.Count;
     public bool CanImport => Ready && !fromCache && !importing && ImportCount > 0;
     public bool CanClear => Ready && pending == 0 && ClearableCount > 0;
@@ -72,14 +73,14 @@ public sealed class TaskSession : IAsyncDisposable
     private bool Current(long version) => !disposed && epoch == version && User is not null;
     private void Notify() => Changed?.Invoke();
     public bool IsPending(string id) => pendingIds.Contains(id);
-    public void SetFilter(TaskFilter filter) { Filter = filter; if (filter == TaskFilter.Upcoming) Sort = TaskSort.DueDate; Notify(); }
+    public void SetFilter(TaskFilter filter) { Filter = filter; Notify(); }
 
     public async Task SwitchAccountAsync(Account? user)
     {
         var version = ++epoch;
         User = user is { IsAnonymous: false } && !string.IsNullOrWhiteSpace(user.Uid) ? user : null;
         Items = []; Ready = false; pending = 0; pendingIds.Clear(); localItems = [];
-        Search = ""; CategoryFilter = "All"; Sort = TaskSort.Oldest;
+        Search = ""; CategoryFilter = "All"; Sort = TaskSort.Priority;
         Filter = TaskFilter.MyDay; fromCache = true; serverPending = false; importing = false; Message = ""; Notify();
         await backend.StopAsync();
         if (!Current(version)) return;
@@ -103,7 +104,7 @@ public sealed class TaskSession : IAsyncDisposable
         Ready = false; Message = code == "permission-denied" ? "Please sign in again to access your saved tasks." : "Couldn’t load your tasks. Check your connection and refresh."; Notify();
     }
     private static bool Valid(TodoItem item) => !string.IsNullOrWhiteSpace(item.Id) && item.Id.Length <= 128
-        && !string.IsNullOrWhiteSpace(item.Text) && item.Text.Length <= 240 && item.Category is "Work" or "Personal" && ValidDay(item.DueDay);
+        && !string.IsNullOrWhiteSpace(item.Text) && item.Text.Length <= 240 && item.Category is "Work" or "Personal" && ValidDay(item.DueDay) && item.Priority is >= 1 and <= 4;
     private static bool ValidDay(int? day) => day is null or >= 0 and <= 3652058;
     private async Task<bool> MutateAsync(Func<string, Task> operation, string? id = null)
     {
@@ -114,23 +115,23 @@ public sealed class TaskSession : IAsyncDisposable
         catch { if (Current(version)) Message = "Couldn’t save the change. Check your connection and try again."; return false; }
         finally { if (Current(version)) { pending--; if (id is not null) pendingIds.Remove(id); Notify(); } }
     }
-    public Task<bool> AddAsync(string text, string category, bool daily = false, int? dueDay = null)
+    public Task<bool> AddAsync(string text, string category, bool daily = false, int? dueDay = null, int priority = 4)
     {
         text = text.Trim();
-        if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal") || !ValidDay(dueDay)) return Task.FromResult(false);
-        var task = new TodoItem(Guid.NewGuid().ToString(), text, category, false, Daily: daily, DueDay: dueDay);
+        if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal") || !ValidDay(dueDay) || priority is < 1 or > 4) return Task.FromResult(false);
+        var task = new TodoItem(Guid.NewGuid().ToString(), text, category, false, Daily: daily, DueDay: dueDay, Priority: priority);
         ResetView();
         Filter = dueDay > today().DayNumber ? TaskFilter.Upcoming : TaskFilter.MyDay;
-        if (Filter == TaskFilter.Upcoming) Sort = TaskSort.DueDate;
         return MutateAsync(uid => backend.AddAsync(uid, task), task.Id);
     }
     public Task<bool> EditAsync(TodoItem item, string text, string category, bool? daily = null)
         => EditAsync(item, text, category, daily ?? item.Daily, item.DueDay);
-    public Task<bool> EditAsync(TodoItem item, string text, string category, bool daily, int? dueDay)
+    public Task<bool> EditAsync(TodoItem item, string text, string category, bool daily, int? dueDay, int? priority = null)
     {
         text = text.Trim();
-        if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal") || !ValidDay(dueDay) || !Items.Any(t => t.Id == item.Id)) return Task.FromResult(false);
-        return MutateAsync(uid => backend.EditAsync(uid, item.Id, text, category, daily, dueDay), item.Id);
+        var level = priority ?? item.Priority;
+        if (text.Length is < 1 or > 240 || category is not ("Work" or "Personal") || !ValidDay(dueDay) || level is < 1 or > 4 || !Items.Any(t => t.Id == item.Id)) return Task.FromResult(false);
+        return MutateAsync(uid => backend.EditAsync(uid, item.Id, text, category, daily, dueDay, level), item.Id);
     }
     public Task<bool> ToggleAsync(TodoItem item, bool done)
     {
