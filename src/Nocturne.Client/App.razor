@@ -1,1 +1,8 @@
-<Nocturne.Client.Pages.Dashboard />
+<div class="app-surface" data-theme="@(lightMode ? "light" : "dark")">
+  <Nocturne.Client.Pages.Dashboard LightMode="lightMode" ThemeToggled="ToggleTheme" />
+</div>
+
+@code {
+    private bool lightMode;
+    private void ToggleTheme() => lightMode = !lightMode;
+}

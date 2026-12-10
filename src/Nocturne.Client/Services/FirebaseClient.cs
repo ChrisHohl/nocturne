@@ -39,6 +39,7 @@ public sealed class FirebaseClient(IJSRuntime js, IConfiguration configuration) 
     public Task DeleteAsync(string uid, string id) => module!.InvokeVoidAsync("remove", uid, id).AsTask();
     public Task DeleteBatchAsync(string uid, string[] ids) => module!.InvokeVoidAsync("deleteBatch", uid, ids).AsTask();
     public Task ImportBatchAsync(string uid, TodoItem[] items) => module!.InvokeVoidAsync("importBatch", uid, items).AsTask();
+    public Task<bool> RestoreAsync(string uid, TodoItem[] before, TodoItem[] expected) => module!.InvokeAsync<bool>("restore", uid, before, expected).AsTask();
     public Task<string?> GetAsync(string key) => module!.InvokeAsync<string?>("getLocal", key).AsTask();
     public Task SetAsync(string key, string value) => module!.InvokeVoidAsync("setLocal", key, value).AsTask();
     public async ValueTask DisposeAsync()
