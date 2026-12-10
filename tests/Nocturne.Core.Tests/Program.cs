@@ -192,6 +192,9 @@ Check(await session.EditAsync(highest,"Changed","Personal",false,null,3) && clou
 Check(await session.EditAsync(highest,"Rename only","Personal") && cloud.EditedPriority==1,"Rename reset existing priority");
 Check(!await session.EditAsync(highest,"Invalid","Personal",false,null,0),"Invalid edit priority accepted");
 Check(await session.AddAsync(allSettings.Text,"Work",allSettings.Daily,allSettings.DueDate?.DayNumber,allSettings.Priority??4) && cloud.Added!.Priority==1,"Keyword priority was not saved");
+cloud.Emit(Enumerable.Range(0,205).Select(i=>new TodoItem("clear-"+i,"Done "+i,"Work",true,i)).Append(new("repeat","Daily","Personal",true,Daily:true)).ToArray(),false);
+Check(await session.ClearAsync(200) && cloud.Deleted.Length==200 && !cloud.Deleted.Contains("repeat"),"Bounded clearing failed to preserve remaining and daily tasks");
+Check(!await session.ClearAsync(0),"Empty clearing limit accepted");
 Console.WriteLine("PASS: C# validation, filtering, stats, deterministic import, loading/cache state, pending saves, account switching, late callback rejection, anonymous gate and sign-out.");
 
 sealed class MemoryStorage : IClientStorage {

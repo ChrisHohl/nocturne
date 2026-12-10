@@ -112,6 +112,34 @@ try {
   await assertFails(createTaskTransport(b,sdk).edit('alice','urgent','Forbidden','Work',false,739962,1));
   await sdk.setDoc(sdk.doc(a1,'users/alice/tasks/old-no-priority'),valid);
   await waitFor(()=>seen.some(t=>t.id==='old-no-priority'&&t.priority===4));
-  console.log('PASS: realtime cross-device add/complete/delete, concurrent adds, idempotent import, account isolation, anonymous denial, schema/types/sizes, immutable timestamps, and nested path denial.');
+  // Exercise production undo against the real rules with two simulated devices.
+  const readTask=async id=>{const snapshot=await sdk.getDoc(sdk.doc(a1,'users/alice/tasks/'+id));const d=snapshot.data();return {id,...d,daily:d.daily??false,completedDay:d.completedDay??null,dueDay:d.dueDay??null,priority:d.priority??4,createdAt:Math.floor(d.createdAt.toMillis())};};
+  await dailyTransport.add('alice',{id:'undo-task',text:'Undo me',category:'Work',done:false,daily:true,dueDay:739960,priority:1});
+  const undoOriginal=await readTask('undo-task');
+  await dailyTransport.toggle('alice','undo-task',true,739960);
+  const undoCompleted=await readTask('undo-task');
+  assert.equal(await dailyTransport.restore('alice',[undoOriginal],[undoCompleted]),true);
+  const undoRestored=await readTask('undo-task');
+  for(const field of ['text','category','done','daily','completedDay','dueDay','priority','createdAt'])assert.equal(undoRestored[field],undoOriginal[field]);
+  await dailyTransport.remove('alice','undo-task');
+  assert.equal(await dailyTransport.restore('alice',[undoOriginal],[]),true);
+  const recreated=await readTask('undo-task');
+  for(const field of ['text','category','done','daily','completedDay','dueDay','priority'])assert.equal(recreated[field],undoOriginal[field]);
+  await dailyTransport.toggle('alice','undo-task',true,739960);
+  const expected=await readTask('undo-task');
+  await createTaskTransport(a2,sdk).edit('alice','undo-task','A newer device edit','Work',true,739962,2);
+  assert.equal(await dailyTransport.restore('alice',[recreated],[expected]),false);
+  assert.equal((await readTask('undo-task')).text,'A newer device edit');
+  await assertFails(createTaskTransport(b,sdk).restore('alice',[undoOriginal],[await readTask('undo-task')]));
+  await dailyTransport.add('alice',{id:'undo-batch-a',text:'A',category:'Work',done:true});
+  await dailyTransport.add('alice',{id:'undo-batch-b',text:'B',category:'Personal',done:true});
+  const cleared=[await readTask('undo-batch-a'),await readTask('undo-batch-b')];
+  await dailyTransport.deleteBatch('alice',cleared.map(t=>t.id));
+  assert.equal(await dailyTransport.restore('alice',cleared,[]),true);
+  await dailyTransport.deleteBatch('alice',cleared.map(t=>t.id));
+  await dailyTransport.add('alice',{...cleared[0],text:'Replacement'});
+  assert.equal(await dailyTransport.restore('alice',cleared,[]),false);
+  assert.equal((await sdk.getDoc(sdk.doc(a1,'users/alice/tasks/undo-batch-b'))).exists(),false);
+  console.log('PASS: cross-device sync, atomic undo, newer-edit protection, recurrence, account isolation and unchanged security rules.');
 } finally {stop();await env.cleanup();}
 

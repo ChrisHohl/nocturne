@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" fill="none">
+  <defs>
+    <linearGradient id="ribbon" x1="100" y1="200" x2="1400" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#e56bc8"/><stop offset=".48" stop-color="#8078d2"/><stop offset="1" stop-color="#5ac8da"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="1400" y1="200" x2="100" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#94e8ee" stop-opacity=".55"/><stop offset=".5" stop-color="#afa0f2" stop-opacity=".1"/><stop offset="1" stop-color="#f6a4d9" stop-opacity=".5"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+  <!-- Continuous scenery: panels blur these curves while the gaps stay clear. -->
+  <g filter="url(#soft)" stroke="url(#ribbon)">
+    <path d="M-260 430C150-90 640 70 730 405S1270 920 1780 370" stroke-width="140" opacity=".28"/>
+    <path d="M-220 1190C210 530 660 1050 1050 690S1370-80 1760 90" stroke-width="95" opacity=".3"/>
+  </g>
+  <g stroke="url(#edge)">
+    <path d="M-260 380C150-140 690 45 780 380S1320 895 1830 345" stroke-width="2"/>
+    <path d="M-220 1145C210 485 660 1005 1050 645S1370-125 1760 45" stroke-width="2"/>
+    <path d="M-220 1160C210 500 660 1020 1050 660S1370-110 1760 60" stroke-width="1" opacity=".45"/>
+  </g>
+</svg>

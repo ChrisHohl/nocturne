@@ -139,10 +139,10 @@ public sealed class TaskSession : IAsyncDisposable
         return MutateAsync(uid => backend.ToggleAsync(uid, item.Id, done, day), item.Id);
     }
     public Task<bool> DeleteAsync(TodoItem item) => MutateAsync(uid => backend.DeleteAsync(uid, item.Id), item.Id);
-    public Task<bool> ClearAsync() => !CanClear ? Task.FromResult(false) : MutateAsync(async uid =>
+    public Task<bool> ClearAsync(int limit = int.MaxValue) => !CanClear || limit < 1 ? Task.FromResult(false) : MutateAsync(async uid =>
     {
         var version = epoch;
-        foreach (var chunk in Items.Where(t => t.Done && !t.Daily).Select(t => t.Id).ToArray().Chunk(400))
+        foreach (var chunk in Items.Where(t => t.Done && !t.Daily).Take(limit).Select(t => t.Id).ToArray().Chunk(400))
         { if (!Current(version)) return; await backend.DeleteBatchAsync(uid, chunk); }
     });
     private async Task LoadLocalAsync(Account account, long version)
